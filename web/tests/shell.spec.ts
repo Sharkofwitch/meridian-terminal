@@ -60,6 +60,7 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
 });
 
 test("command bar, keyboard navigation and real empty states", async ({ page }, info) => {
+  await page.route("**/api/search?*", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByText(/API connected/)).toBeVisible();
   const command = page.getByRole("combobox", { name: /command/i });
@@ -97,7 +98,6 @@ test("command bar, keyboard navigation and real empty states", async ({ page }, 
     ["news nvda", "NVDA"],
     ["EARN", "Earnings"],
     ["zz ?!", "Not found"],
-    ["aapl", "AAPL"],
   ]) {
     await page.keyboard.press("/");
     await command.fill(input);
@@ -109,6 +109,7 @@ test("command bar, keyboard navigation and real empty states", async ({ page }, 
 });
 
 test("pointer navigation, reduced motion and a narrow layout", async ({ page }, info) => {
+  await page.route("**/api/search?*", (route) => route.abort());
   await page.emulateMedia({ reducedMotion: "reduce" });
   if (info.project.use.isMobile) await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");

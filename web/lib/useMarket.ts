@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { components } from "./api";
+import type { PanelState } from "./panel";
+
+type Schema = components["schemas"];
+type Responses = {
+  quote: Schema["MarketResponse_Quote_"];
+  bars: Schema["MarketResponse_History_"];
+  search: Schema["MarketResponse_SearchResults_"];
+};
+
+export function useMarket<K extends keyof Responses>(kind: K, input: string | null, debounce = 0) {
+  type State = PanelState<Responses[K]["data"]>;
+  const [result, setResult] = useState<{ path: string; state: State }>();
+  const [attempt, setAttempt] = useState(0);
+  const path = input && `/api/${kind}${input}`;
+
+  useEffect(() => {
+    if (!path) return;
+    const url = path;
+    const controller = new AbortController();
+    const retry = () => setAttempt((n) => n + 1);
+    let timer: ReturnType<typeof setTimeout>;
+    let due = Infinity;
+
+    function show(state: State) {
+      if (!controller.signal.aborted) setResult({ path: url, state });
+    }
+
+    function fail({ error, source, asOf }: Schema["Failure"]) {
+      const reason = error.message + (error.retryAfter && error.code !== "not_found"
+        ? ` Try again in ${error.retryAfter} s.` : "");
+      setResult((previous) => {
+        const last = previous?.path === url ? previous.state : null;
+        if (last && "data" in last) {
+          const staleSince = last.status === "stale" ? last.staleSince : asOf;
+          return { path: url, state: { ...last, status: "stale", staleSince, reason, retry } };
+        }
+        const state: State = error.code === "not_found"
+          ? { status: "empty", source, asOf, reason }
+          : { status: "error", source, asOf, reason, retry };
+        return { path: url, state };
+      });
+    }
+
+    async function read(wait = false) {
+      due = Infinity;
+      try {
+        const target = new URL(url, location.origin);
+        if (wait) target.searchParams.set("wait", "true");
+        const response = await fetch(target, {
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]),
+        });
+        const body: Responses[K] | Schema["Failure"] = await response.json();
+        if (controller.signal.aborted) return;
+        if ("error" in body) return fail(body);
+        if (!response.ok || !body.data) throw new Error();
+        const { data, source, asOf, expiresAt, stale, refreshing, reason } = body;
+        if (stale) {
+          show({ status: "stale", data, source, asOf, staleSince: expiresAt,
+            reason: reason ?? "Refresh unavailable.", retry: refreshing ? undefined : retry });
+          if (refreshing && !wait) return void read(true);
+        } else {
+          show({ status: "ok", data, source, asOf });
+        }
+        due = stale ? Date.now() + 60000 : Date.parse(expiresAt);
+        timer = setTimeout(onVisible, Math.max(1000, due - Date.now() + 100));
+      } catch {
+        if (!controller.signal.aborted) fail({
+          source: "Meridian web", asOf: new Date().toISOString(),
+          error: { code: "service_unavailable", message: "Cannot reach the data service." },
+        });
+      }
+    }
+
+    function onVisible() {
+      if (!document.hidden && Date.now() >= due) void read();
+    }
+
+    timer = setTimeout(() => void read(), debounce);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [path, attempt, debounce]);
+  return result?.path === path ? result.state : undefined;
+}
+
+export function value<T>(state?: PanelState<T>) {
+  return state && "data" in state ? state.data : undefined;
+}

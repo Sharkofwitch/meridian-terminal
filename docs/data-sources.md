@@ -15,14 +15,49 @@ implements: payload, limits, auth, fallback.
 - **Legal:** grey zone. Yahoo's terms do not license redistribution.
   Personal/local use only; never the basis of a public product.
 - **Fallback:** Stooq (below) for daily bars/quotes; UI labels the switch.
+- **Slice 1:** Yahoo search returns listing names, symbols and exchanges.
+  The command bar requests prices for up to three suggestions. Quotes use
+  the latest daily close and the preceding session's close with dividend
+  adjustment off. If only one close exists, change is unavailable.
+  A quote is independent of the candle's open, high, low and volume.
+- **History:** five-minute bars for the latest session or five sessions;
+  daily bars with split and dividend adjustment for longer windows. The
+  API validates positive finite prices, OHLC bounds and bar order. Invalid
+  older candles are omitted and counted; an invalid latest candle fails
+  the refresh. One representable step of floating-point adjustment
+  roundoff at a high or low is tolerated.
+- **Time:** quotes and daily history use the reported trade time when it
+  matches the last session, otherwise the session date. Intraday times
+  identify the start of the bar. The UI shows UTC for instants, preserves
+  dates without inventing a time and labels unknown lag `Delayed · lag varies`.
+  Quotes and history have separate refresh schedules; a daily candle
+  fetched during a session can differ from a later quote.
 
 ## 2. Stooq — fallback quotes and daily history
 
 - **Delivers:** free daily OHLCV CSV downloads, many global listings,
   indices, FX, commodities. End-of-day quality.
-- **Auth:** none for CSV endpoints. **Limits:** be polite, cache 12 h.
-- **Role:** automatic fallback when yfinance fails; primary for symbols
-  Yahoo lacks. Intraday is not its strength — label EOD honestly.
+- **Access:** `https://stooq.com/q/d/l/` can require verification or a
+  key. Set `STOOQ_API_KEY` in `.env` if available. A challenge page,
+  denial, HTTP failure or malformed CSV is a source failure. A `No data`
+  CSV response means the listing has no coverage.
+- **Slice 1:** automatic fallback for quotes and daily history. The CSV
+  supplies dates only, so the UI labels it `End of day` and marks the
+  adjustment basis unverified. A single daily download is shared across
+  quotes and ranges for 12 h. No intraday or search substitution.
+  Currency comes from a limited symbol mapping: US tickers → `.us` (USD),
+  `.DE` → `.de` (EUR), `^GSPC` → `^spx` (index points). Unmapped tickers
+  retain the Yahoo result or error.
+
+### Request limits for prices and search
+
+The local API spaces calls to Yahoo by at least 350 ms and Stooq by
+1 s, with up to two concurrent calls per provider. These are local
+budgets, independent of upstream quotas. A provider operation has a 7 s
+deadline including queue time, a 4 s request timeout and at most one
+retry after 500 ms for transient failures. An explicit rate limit pauses
+that provider; three consecutive failures open the circuit for 60 s.
+An unknown ticker does not count toward the breaker.
 
 ## 3. SEC EDGAR — fundamentals, filings, insider data
 

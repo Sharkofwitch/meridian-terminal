@@ -3,8 +3,35 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { commandHref, functions } from "./commands";
+import { commandHref, companyMatch, functions, resolveCommand } from "./commands";
+import { number, precision } from "../lib/format";
+import { useMarket, value } from "../lib/useMarket";
+import { stamp } from "./Panel";
 import { ShortcutList } from "./ShortcutList";
+
+type Option = { code: string; label: string; security?: boolean; exchange?: string | null };
+
+function Suggestion({ option }: { option: Option }) {
+  const quote = useMarket("quote", option.security ? `/${encodeURIComponent(option.code)}` : null, 300);
+  const reading = value(quote);
+  return (
+    <>
+      <code>{option.code}</code>
+      <span>{option.label}{option.exchange && <small>{option.exchange}</small>}</span>
+      {option.security && (
+        <span className="preview" data-status={quote?.status}>
+          {reading ? (
+            <>
+              {number(reading.price, false, precision(reading.price))} {reading.currency}
+              <small>{quote?.status === "stale" && "Stale · "}{reading.delay}</small>
+              <small>{reading.source} · {stamp(reading.asOf)}</small>
+            </>
+          ) : quote ? "Price unavailable" : "Checking price…"}
+        </span>
+      )}
+    </>
+  );
+}
 
 export function CommandBar() {
   const router = useRouter();
@@ -14,8 +41,24 @@ export function CommandBar() {
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(-1);
   const [dark, setDark] = useState(false);
-  const options = functions.filter((item) => item.code.startsWith(query.trim().toUpperCase()));
-  const expanded = focused && options.length > 0;
+  const term = query.trim().toUpperCase();
+  const intent = resolveCommand(term);
+  const search = useMarket("search",
+    focused && term.length >= 2 && (intent.code === "SECURITY" || intent.code === "UNKNOWN")
+      ? `?q=${encodeURIComponent(term)}` : null, 280);
+  const matches = value(search)?.results ?? [];
+  const options: Option[] = functions.filter((item) => item.code.startsWith(term));
+  if (intent.code === "NEWS" && term !== "NEWS") options.push({ code: term, label: intent.label });
+  for (const match of matches.slice(0, 3)) {
+    if (!options.some((item) => item.code === match.symbol)) {
+      options.push({ code: match.symbol, label: match.name ?? match.symbol, security: true, exchange: match.exchange });
+    }
+  }
+  const expanded = focused && (options.length > 0 || !!search);
+
+  useEffect(() => {
+    if (active >= 0) document.getElementById(`option-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   function open(command: string) {
     input.current?.blur();
@@ -65,7 +108,7 @@ export function CommandBar() {
             role="search"
             onSubmit={(event) => {
               event.preventDefault();
-              if (query.trim() || active >= 0) open(options[active]?.code ?? query);
+              if (term || active >= 0) open(options[active]?.code ?? companyMatch(term, matches) ?? term);
             }}
           >
             <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -81,7 +124,7 @@ export function CommandBar() {
               autoCapitalize="characters"
               spellCheck={false}
               maxLength={80}
-              placeholder="Ticker or command"
+              placeholder="Ticker, company or command"
               aria-autocomplete="list"
               aria-expanded={expanded}
               aria-controls={expanded ? "options" : undefined}
@@ -102,7 +145,7 @@ export function CommandBar() {
                   setQuery("");
                   input.current?.blur();
                 }
-                if (!expanded || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+                if (!options.length || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
                 event.preventDefault();
                 const next = event.key === "ArrowDown" ? active + 1 : (active < 0 ? 0 : active) - 1;
                 setActive((next + options.length) % options.length);
@@ -111,19 +154,25 @@ export function CommandBar() {
             <kbd className="command-hint">/</kbd>
             {expanded && (
               <ul id="options" className="command-options" role="listbox" aria-label="Suggestions">
-                {options.map(({ code, label }, i) => (
+                {options.map((option, i) => (
                   <li
                     role="option"
-                    key={code}
+                    key={option.code}
                     id={`option-${i}`}
                     aria-selected={active === i}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => open(code)}
+                    onClick={() => open(option.code)}
                   >
-                    <code>{code}</code>
-                    <span>{label}</span>
+                    <Suggestion option={option} />
                   </li>
                 ))}
+                {search && (
+                  <li role="presentation" className="search-note">
+                    {search.status === "error" ? "Search unavailable. Try a ticker. " :
+                      search.status === "stale" ? "Stale search. " : !matches.length ? "No listings found. " : ""}
+                    {search.source} · {stamp(search.asOf)}
+                  </li>
+                )}
               </ul>
             )}
           </form>

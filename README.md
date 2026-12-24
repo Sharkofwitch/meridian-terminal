@@ -1,10 +1,10 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. The first slice provides a working command
-bar, dashboard, function directory, theme switch and data service check.
-Security and function views are empty until a data source is connected.
-See the [roadmap](docs/roadmap.md) for subsequent slices.
+design language. Display only. Look up a company, inspect a delayed quote
+and compare price, volume and indicators on a candlestick chart. The
+dashboard and `HELP` directory also link to the other functions, which
+explain what is missing until their [roadmap](docs/roadmap.md) slices.
 
 ## Quickstart
 
@@ -17,9 +17,19 @@ docker compose up --build
 ```
 
 Open [127.0.0.1:3000](http://127.0.0.1:3000). No `.env` or keys required.
-`/` or `Ctrl+K` focuses the command bar. Enter `HELP` for the directory;
-try `AAPL`, `MACRO`, `NEWS NVDA` or `EARN`. `?` shows shortcuts. Stop with
-`Ctrl+C` and run `docker compose down` to remove the containers.
+`/` or `Ctrl+K` focuses the command bar. Enter `AAPL`, `MSFT`, `SAP.DE`
+or `^GSPC`, or type `Apple` and select a listing with the arrow keys
+and Enter. `HELP` opens the directory; `?` shows shortcuts.
+
+Use `1`–`7` for **1D, 1W, 1M, 6M, 1Y, 5Y, MAX**. Toggle SMA 50/200,
+EMA 20, RSI 14 and MACD with the buttons. Hover or tap a candle to see
+its values, or Tab to the plot and use the arrow keys, Home and End.
+Each panel shows the source and time of its own reading. If a refresh
+fails, the last saved values remain visible with a stale label and Retry.
+
+Stop with `Ctrl+C` and run `docker compose down` to remove the containers.
+The `market-data` volume retains the local SQLite cache across restarts.
+Search terms and symbols go to the providers and are cached locally.
 
 ## Standalone development
 
@@ -40,6 +50,10 @@ pnpm --dir web dev
 `/health` checks the web app. `/api/health` reaches FastAPI through the
 same-origin proxy (`API_URL`, default `http://127.0.0.1:8000`). The schema
 is at [127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
+Standalone data defaults to `./data/`. To supply `DATA_DIR` or an optional
+`STOOQ_API_KEY`, copy `.env.example` to `.env` and add `--env-file .env`
+after `uv run` for the API and live smoke commands. Compose reads the
+key from `.env` and always uses its named volume.
 
 ## Checks
 
@@ -58,9 +72,21 @@ pnpm --dir web exec playwright install chromium webkit
 pnpm --dir web test
 ```
 
-The browser suite uses Chromium at desktop and phone widths and WebKit at phone width. Screenshots
-are written to `web/test-results/`. CI checks the generated types for
-drift, builds both images and exercises the Compose services.
+The browser suite uses Chromium at desktop and phone widths and WebKit at
+phone width. CI checks the generated types for drift, builds both images
+and exercises Compose. Default checks use local fixtures for market data.
+For personal verification against external providers:
+
+```sh
+uv run --project api --locked python scripts/smoke.py --live
+LIVE_MARKET=1 pnpm --dir web test
+```
+
+The script reports the result of a direct AAPL probe for each provider
+and checks the proxied quote, history and search. A failed Stooq probe
+is reported separately. The live browser test expects Yahoo coverage of
+the four example symbols and checks an unknown ticker, all chart ranges
+and indicators. Screenshots go to `web/test-results/`.
 
 ## Architecture in one paragraph
 
@@ -97,8 +123,9 @@ calendar). Full matrix with limits and fallbacks:
   terms do not bless redistribution. Fine for personal, local use; do not
   build a public product on it without a licensed source. Stooq is the
   documented fallback.
-- **Delayed data.** Intraday decisions on 15-minute-delayed quotes are a
-  category error; the UI says so.
+- **Delay varies.** Yahoo can omit an exact delay. Stooq supplies end-of-day
+  data only and may require verification or a free key. The terminal keeps
+  the last good reading if both sources fail. See [coverage and timing](docs/data-sources.md).
 - **Sentiment is a toy with a lab coat.** FinBERT scores headline tone, not
   truth, not future returns. Shown with its inputs, never as a signal.
 - **Coverage is US-centric** (EDGAR/FRED). European listings have thinner
