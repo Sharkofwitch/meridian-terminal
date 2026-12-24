@@ -1,28 +1,91 @@
+import asyncio
+import os
+import sqlite3
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
+from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 
-from .models import Envelope, Failure, Health, Problem
+from .market import Market
+from .models import (
+    Envelope,
+    Failure,
+    Health,
+    History,
+    Interval,
+    MarketResponse,
+    Problem,
+    Quote,
+    Range,
+    SearchResults,
+    Symbol,
+)
+from .providers import SourceError
+from .providers.stooq import Stooq
+from .providers.yahoo import Yahoo
 
-app = FastAPI(title="Meridian", version="1")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    directory = Path(os.getenv("DATA_DIR") or "data")
+    directory.mkdir(parents=True, exist_ok=True)
+    app.state.market = Market(directory / "market.sqlite", Yahoo(directory), Stooq())
+    yield
+
+
+app = FastAPI(title="Meridian", version="1", lifespan=lifespan)
+
+
+def failure(exc: SourceError) -> Failure:
+    return Failure(
+        error=Problem(
+            code=HTTPStatus(exc.status).name.lower(),
+            message=exc.message,
+            retryAfter=exc.retry_after,
+        ),
+        source=exc.source,
+        asOf=datetime.now(UTC),
+    )
+
+
+@app.exception_handler(SourceError)
+async def source_error(_: Request, exc: SourceError) -> JSONResponse:
+    return JSONResponse(
+        failure(exc).model_dump(mode="json", exclude_none=True),
+        status_code=exc.status,
+        headers={"Retry-After": str(exc.retry_after)} if exc.retry_after else None,
+    )
 
 
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
-    failure = Failure(
-        error=Problem(
-            code=HTTPStatus(exc.status_code).name.lower(), message=exc.detail
-        ),
-        source="Meridian API",
-        asOf=datetime.now(UTC),
-    )
+    problem = SourceError("Meridian API", exc.detail, exc.status_code)
     return JSONResponse(
-        failure.model_dump(mode="json"),
+        failure(problem).model_dump(mode="json", exclude_none=True),
         status_code=exc.status_code,
         headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, _: RequestValidationError) -> JSONResponse:
+    return await http_error(
+        request, HTTPException(422, "Check the symbol, range or search query.")
+    )
+
+
+@app.exception_handler(sqlite3.Error)
+async def cache_error(request: Request, _: sqlite3.Error) -> JSONResponse:
+    return await http_error(
+        request, HTTPException(503, "Local price cache unavailable.")
     )
 
 
@@ -34,3 +97,77 @@ def health() -> Envelope[Health]:
         source="Meridian API",
         stale=False,
     )
+
+
+async def market(request: Request) -> Market:
+    service: Market = request.app.state.market
+    return service
+
+
+def normalize(symbol: str) -> str:
+    try:
+        return symbol_type.validate_python(symbol.strip().upper())
+    except ValidationError as exc:
+        raise HTTPException(422, "Enter a valid ticker.") from exc
+
+
+Service = Annotated[Market, Depends(market)]
+symbol_type: TypeAdapter[str] = TypeAdapter(Symbol)
+routes = APIRouter(
+    responses={status: {"model": Failure} for status in (404, 422, 429, 502, 503, 504)}
+)
+
+
+@routes.get("/quote/{symbol}")
+async def quote(
+    service: Service, symbol: str, wait: bool = False
+) -> MarketResponse[Quote]:
+    return await service.quote(normalize(symbol), wait)
+
+
+@routes.get("/quotes")
+async def quotes(
+    service: Service, symbols: str, wait: bool = False
+) -> Envelope[list[MarketResponse[Quote] | Failure]]:
+    unique = list(dict.fromkeys(normalize(raw) for raw in symbols.split(",")))
+    if len(unique) > 10:
+        raise HTTPException(422, "Request at most ten symbols at a time.")
+
+    async def one(symbol: str) -> MarketResponse[Quote] | Failure:
+        try:
+            return await service.quote(symbol, wait)
+        except SourceError as exc:
+            return failure(exc)
+
+    data = await asyncio.gather(*(one(symbol) for symbol in unique))
+    return Envelope(
+        data=data,
+        source="Meridian API",
+        asOf=datetime.now(UTC),
+        stale=any(isinstance(item, MarketResponse) and item.stale for item in data),
+    )
+
+
+@routes.get("/bars/{symbol}")
+async def bars(
+    service: Service,
+    symbol: str,
+    period: Annotated[Range, Query(alias="range")] = "1y",
+    interval: Interval | None = None,
+    wait: bool = False,
+) -> MarketResponse[History]:
+    if interval and interval != ("5m" if period in ("1d", "1w") else "1d"):
+        raise HTTPException(422, "Use 5m for 1d/1w and 1d for longer ranges.")
+    return await service.bars(normalize(symbol), period, wait)
+
+
+@routes.get("/search")
+async def search(
+    service: Service, q: Annotated[str, Query(max_length=80)], wait: bool = False
+) -> MarketResponse[SearchResults]:
+    if not q.strip():
+        raise HTTPException(422, "Enter a symbol or company name.")
+    return await service.search(q.strip(), wait)
+
+
+app.include_router(routes)

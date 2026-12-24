@@ -8,9 +8,12 @@ export async function GET(request: Request) {
       redirect: "error",
       signal: AbortSignal.timeout(20_000),
     });
+    const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+    const retry = response.headers.get("Retry-After");
+    if (retry) headers.set("Retry-After", retry);
     return new Response(response.body, {
       status: response.status,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      headers,
     });
   } catch {
     return Response.json(

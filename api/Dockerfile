@@ -4,5 +4,6 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 COPY meridian ./meridian
+RUN mkdir data && chown nobody data
 USER nobody
 CMD [".venv/bin/uvicorn", "meridian.main:app", "--host", "0.0.0.0"]

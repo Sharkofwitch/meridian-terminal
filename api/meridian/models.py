@@ -1,13 +1,28 @@
-from typing import Literal
+from datetime import date, datetime
+from math import nextafter
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field, FiniteFloat, model_validator
+
+type Timestamp = AwareDatetime | date
+Symbol = Annotated[str, Field(pattern=r"^\^?[A-Z0-9][A-Z0-9.-]{0,18}(?:=[A-Z])?$")]
+type Range = Literal["1d", "1w", "1m", "6m", "1y", "5y", "max"]
+type Interval = Literal["5m", "1d"]
+type Window = Literal["intraday", "2y", "10y", "max"]
+type Price = Annotated[FiniteFloat, Field(gt=0)]
 
 
 class Envelope[T](BaseModel):
     data: T
-    asOf: AwareDatetime
+    asOf: Timestamp
     source: str
     stale: bool
+
+
+class MarketResponse[T](Envelope[T]):
+    expiresAt: AwareDatetime
+    refreshing: bool = False
+    reason: str | None = None
 
 
 class Health(BaseModel):
@@ -17,9 +32,87 @@ class Health(BaseModel):
 class Problem(BaseModel):
     code: str
     message: str
+    retryAfter: int | None = None
 
 
 class Failure(BaseModel):
     error: Problem
     asOf: AwareDatetime
     source: str
+
+
+class Security(BaseModel):
+    symbol: Symbol
+    name: str | None = None
+    exchange: str | None = None
+
+
+class Instrument(Security):
+    currency: str = Field(min_length=1, max_length=8)
+    delay: str
+    source: str
+    asOf: Timestamp
+
+
+class Quote(Instrument):
+    price: Price
+    change: FiniteFloat | None
+    changePct: FiniteFloat | None
+
+    @classmethod
+    def from_closes(cls, instrument: Instrument, closes: list[Price]) -> Self:
+        price = closes[-1]
+        previous = closes[-2] if len(closes) > 1 else None
+        return cls(
+            **instrument.model_dump(include=set(Instrument.model_fields)),
+            price=price,
+            change=price - previous if previous else None,
+            changePct=100 * (price - previous) / previous if previous else None,
+        )
+
+
+class Bar(BaseModel):
+    symbol: Symbol
+    t: Timestamp
+    o: Price
+    h: Price
+    l: Price
+    c: Price
+    v: int | None = Field(ge=0)
+
+    @model_validator(mode="after")
+    def valid_range(self) -> Self:
+        # Adjusted OHLC products can differ by one representable float.
+        if nextafter(self.l, 0) == min(self.o, self.c):
+            self.l = min(self.o, self.c)
+        if nextafter(self.h, float("inf")) == max(self.o, self.c):
+            self.h = max(self.o, self.c)
+        if self.l > min(self.o, self.c) or self.h < max(self.o, self.c):
+            raise ValueError("Invalid high or low")
+        return self
+
+
+class History(Instrument):
+    interval: Interval
+    adjustment: Literal[
+        "Split and dividend adjusted", "Intraday", "Adjustment unverified"
+    ]
+    bars: list[Bar] = Field(min_length=1)
+    priorCloses: list[Price] = Field(default_factory=list)
+    omitted: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if any(
+            bar.symbol != self.symbol
+            or isinstance(bar.t, datetime) != (self.interval == "5m")
+            for bar in self.bars
+        ) or any(a.t >= b.t for a, b in zip(self.bars, self.bars[1:])):
+            raise ValueError("Expected one symbol and strictly ordered bar times")
+        return self
+
+
+class SearchResults(BaseModel):
+    results: list[Security]
+    source: str
+    asOf: AwareDatetime

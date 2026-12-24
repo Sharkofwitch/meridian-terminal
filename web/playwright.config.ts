@@ -7,6 +7,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL ?? "http://127.0.0.1:3000",
     screenshot: "only-on-failure",
+    actionTimeout: 10000,
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },

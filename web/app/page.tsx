@@ -2,19 +2,20 @@ import Link from "next/link";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Panel } from "./Panel";
 import { ShortcutList } from "./ShortcutList";
+import { NearMatches, Security } from "./Security";
 
 export default async function Page({ searchParams }: PageProps<"/">) {
   const { cmd } = await searchParams;
   const input = (Array.isArray(cmd) ? cmd[0] : cmd) ?? "";
   const { code, label } = resolveCommand(input);
+  if (code === "SECURITY") return <Security key={label} symbol={label} />;
+  if (code === "UNKNOWN") return <NearMatches key={input} query={input.slice(0, 80)} />;
   const local = { source: "Meridian", asOf: new Date().toISOString() };
   const messages = {
     WATCH: "No symbols are saved to this watchlist.",
     MACRO: "No economic data source is connected to this workspace.",
     NEWS: "No news feed is connected to this workspace.",
     EARN: "No earnings calendar is connected to this workspace.",
-    UNKNOWN: `“${input.slice(0, 80)}” doesn’t match a ticker or command.`,
-    SECURITY: `No quote or history for ${label} is loaded in this session.`,
   };
   const dashboard = code === "DASH";
   const help = code === "HELP";
@@ -52,7 +53,7 @@ export default async function Page({ searchParams }: PageProps<"/">) {
         )}
         {!dashboard && !help && (
           <Panel
-            title={code === "SECURITY" ? "Quote & chart" : label}
+            title={label}
             state={{ ...local, status: "empty", reason: messages[code] }}
           />
         )}
