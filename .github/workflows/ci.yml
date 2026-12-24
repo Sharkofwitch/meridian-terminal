@@ -1,0 +1,56 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: API lint, types and tests
+        working-directory: api
+        run: |
+          uv run --locked ruff check . ../scripts
+          uv run --locked ruff format --check . ../scripts
+          uv run --locked mypy
+          uv run --locked pytest -q
+      - name: Web contract, lint and types
+        working-directory: web
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          pnpm generate
+          git diff --exit-code lib/api.d.ts
+          pnpm lint
+          pnpm typecheck
+      - name: Clean Compose build and smoke
+        run: |
+          docker compose up --build --wait
+          uv run --project api --locked python scripts/smoke.py
+      - name: Desktop and phone browsers
+        working-directory: web
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          pnpm test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: browser-evidence
+          path: web/test-results/**/*.png
+      - if: failure()
+        run: docker compose logs

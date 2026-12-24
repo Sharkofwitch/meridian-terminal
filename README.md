@@ -1,52 +1,66 @@
 # Meridian
 
-A personal market terminal in the szark.org design language — free data, serious analysis.
+A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
+design language. Display only. The first slice provides a working command
+bar, dashboard, function directory, theme switch and data service check.
+Security and function views are empty until a data source is connected.
+See the [roadmap](docs/roadmap.md) for subsequent slices.
 
-A Bloomberg Terminal costs roughly $30,000 a year. Most of what an individual
-investor actually uses — quotes, charts, filings, fundamentals, macro series,
-headlines, sentiment — is available from free, legal data sources. This
-project assembles those sources into one calm, keyboard-driven terminal that
-looks like [szark.org](https://szark.org), not like a trading floor in 1985:
-ivory paper, serif type, sage green, one red dot, liquid glass — with the
-density and command bar of a real terminal.
+## Quickstart
 
-## What it is
-
-- **Quotes & charts** — candlesticks with indicators, multiple timeframes,
-  delayed data clearly labelled as delayed.
-- **Fundamentals** — income statement, balance sheet, cash flow, and the
-  ratios that matter (P/E, margins, FCF, leverage, ROE/ROIC), straight from
-  SEC filings.
-- **Macro dashboard** — rates, inflation, labour market, yield curve, from
-  FRED and central-bank sources.
-- **News & sentiment** — headlines per ticker and topic, scored with FinBERT,
-  aggregated into a transparent sentiment gauge (never a black box signal).
-- **Watchlist & portfolio view** — display only. No trading, no broker
-  connection, no orders. Ever.
-- **Command bar** — type a ticker, a function code, or a question; the
-  terminal routes you. Keyboard first, mouse second.
-
-## What it is not
-
-- **Not investment advice.** It displays data and computes ratios. Decisions
-  stay with the human.
-- **Not real-time.** Free sources are delayed (typically 15 minutes or
-  end-of-day). Every panel shows its data timestamp and source.
-- **Not a Bloomberg clone.** No black/orange cliché, no fake real-time
-  blinking, no feature that exists only to look impressive.
-
-## Quickstart (target state)
+With Docker and the Compose plugin, from a clean checkout:
 
 ```bash
 git clone https://github.com/Sharkofwitch/meridian-terminal
 cd meridian-terminal
-cp .env.example .env        # FRED_API_KEY, SEC_USER_AGENT — see docs/data-sources.md
-docker compose up           # or: pnpm dev (web) + uv run api (data service)
-open http://localhost:3000
+docker compose up --build
 ```
 
-Type `AAPL`, press Enter. Type `MACRO`, `NEWS NVDA`, `HELP` for the function
-directory.
+Open [127.0.0.1:3000](http://127.0.0.1:3000). No `.env` or keys required.
+`/` or `Ctrl+K` focuses the command bar. Enter `HELP` for the directory;
+try `AAPL`, `MACRO`, `NEWS NVDA` or `EARN`. `?` shows shortcuts. Stop with
+`Ctrl+C` and run `docker compose down` to remove the containers.
+
+## Standalone development
+
+Use Node.js 24, pnpm 10 (version in `web/package.json`) and uv. uv installs
+Python 3.12 if needed. From the repository root in separate terminals:
+
+```sh
+# API on 127.0.0.1:8000
+uv run --project api --locked uvicorn meridian.main:app --app-dir api --reload --reload-dir api
+```
+
+```sh
+# Web on 127.0.0.1:3000
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web dev
+```
+
+`/health` checks the web app. `/api/health` reaches FastAPI through the
+same-origin proxy (`API_URL`, default `http://127.0.0.1:8000`). The schema
+is at [127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
+
+## Checks
+
+With the services running and web dependencies installed:
+
+```sh
+uv run --directory api --locked ruff check . ../scripts
+uv run --directory api --locked ruff format --check . ../scripts
+uv run --directory api --locked mypy
+uv run --directory api --locked pytest -q
+uv run --project api --locked python scripts/smoke.py
+pnpm --dir web generate    # refresh lib/api.d.ts from FastAPI
+pnpm --dir web lint
+pnpm --dir web typecheck
+pnpm --dir web exec playwright install chromium webkit
+pnpm --dir web test
+```
+
+The browser suite uses Chromium at desktop and phone widths and WebKit at phone width. Screenshots
+are written to `web/test-results/`. CI checks the generated types for
+drift, builds both images and exercises the Compose services.
 
 ## Architecture in one paragraph
 
@@ -69,7 +83,7 @@ latency stay boring. Details and reasoning: [docs/architecture.md](docs/architec
 | [docs/prompt-fuer-gpt.md](docs/prompt-fuer-gpt.md) | Copy-paste prompts for the building model |
 | [docs/model-choice.md](docs/model-choice.md) | Which model / thinking level, and why |
 
-## Data sources (all free)
+## Data sources in the roadmap
 
 yfinance (quotes/history) · SEC EDGAR Company Facts (fundamentals) · FRED
 (macro) · Yahoo/Google News RSS (headlines) · FinBERT via Hugging Face
