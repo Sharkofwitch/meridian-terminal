@@ -1,0 +1,29 @@
+# secrets & local config
+.env
+.env.*
+!.env.example
+
+# data: cache DB, model weights, local portfolio/watchlist exports
+data/
+*.sqlite
+*.sqlite3
+models/
+
+# python (api/)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node (web/)
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+
+# tooling / OS
+.DS_Store
+*.log
+coverage/

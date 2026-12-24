@@ -1,0 +1,111 @@
+# Features — prioritised, with acceptance criteria
+
+Each feature names its data source and a checkable acceptance criterion.
+"Powerful" means depth of honest analysis, not panel count. Stages map to
+`roadmap.md` slices.
+
+## MVP (stage 1) — a terminal you can actually use daily
+
+### F1 Command bar & routing
+Source: local + `/search`. Criterion: typing a ticker, company name, or
+function code (`MACRO`, `NEWS NVDA`, `HELP`) routes correctly with
+autocomplete; keyboard-only path from launch to any panel; unknown input
+yields a designed "not found" with near matches.
+
+### F2 Security page: quote + chart
+Source: yfinance (Stooq fallback). Criterion: price, change, delay label,
+source + as-of in header; candlestick chart 1D/1W/1M/6M/1Y/5Y/MAX with
+volume, crosshair OHLC readout, split/dividend-adjusted daily bars;
+indicators SMA 50/200, EMA 20, RSI 14, MACD toggleable; phone width clean.
+
+### F3 Fundamentals & ratios
+Source: SEC EDGAR Company Facts. Criterion: income/balance/cash-flow
+tables (annual + quarterly, 5+ years), computed P/E, P/S, EV/EBITDA,
+gross/operating/net margin, FCF + FCF yield, net debt/EBITDA, ROE, ROIC,
+revenue/EPS CAGR; every ratio shows its formula on hover/tap; non-EDGAR
+symbols get an honest coverage state.
+
+### F4 Watchlist
+Source: quotes provider; storage local. Criterion: add/remove/reorder,
+persisted locally, live-ish refresh while visible, day change + sparkline
+per row, stale rows visibly muted; export/import JSON.
+
+### F5 Macro dashboard
+Source: FRED + ECB. Criterion: policy rates (Fed/ECB), 2Y/10Y + 10Y–2Y
+spread, CPI YoY, unemployment, payrolls, VIX, EUR/USD — each as value,
+change, 5Y sparkline, next release date; yield-curve chart; missing FRED
+key → designed configuration state, rest of terminal unaffected.
+
+### F6 News + sentiment
+Source: Yahoo/Google RSS + FinBERT. Criterion: per-ticker and dashboard
+headlines with publisher + time, link-out; per-headline sentiment label +
+score; aggregate gauge shows n headlines, window, and the distribution —
+never a bare number; model name labelled; `SENTIMENT_MODEL=off` degrades
+cleanly.
+
+### F7 Design system & states
+Source: `design.md`. Criterion: light/dark, tokens implemented as CSS
+variables, PanelState (ok/stale/error/empty) rendered for every panel,
+keyboard model complete, `HELP` directory lists every function/shortcut.
+
+## Stage 2 — depth
+
+### F8 Screener
+Source: cached fundamentals + quotes over a defined universe (e.g. S&P 500
+constituents list in-repo). Criterion: filter by market cap, P/E, margin,
+growth, leverage, dividend yield; sort; results link to security pages;
+universe and data age stated on screen. No "top picks" language.
+
+### F9 Earnings & calendar
+Source: yfinance earnings dates, FRED release calendar, curated Fed/ECB
+dates. Criterion: next-14-days view, watchlist earnings highlighted,
+countdowns, past EPS surprise where available.
+
+### F10 Portfolio view (display only)
+Source: user-entered positions, local storage. Criterion: value, day/total
+change, allocation, currency split; manual entry + CSV import; data never
+leaves the machine; no broker connection, no order language anywhere.
+
+### F11 Filings reader
+Source: EDGAR submissions + full-text search. Criterion: recent filings
+per company (10-K/Q, 8-K, Form 4), insider buys/sells table, link to
+original document; 13F viewer labelled with its reporting lag.
+
+### F12 Comparison & export
+Criterion: two-to-four securities side by side (ratios, margins, growth,
+normalised price chart); CSV/JSON export of any table; shareable local
+URL state (symbol, timeframe, panels) without accounts.
+
+### F13 Alerts (local)
+Criterion: price/RSI/earnings-date alerts evaluated while the terminal is
+open (and via the data service scheduler when running), delivered as
+in-app + optional local notification; no email/SMS dependency, no cloud.
+
+## Stage 3 — power, if the base earns it
+
+### F14 Options viewer
+Source: yfinance chains. Criterion: chain table with IV, open interest,
+Greeks computed locally (Black–Scholes, assumptions shown); delayed-data
+warning prominent. Honest limit: free options data is thin and delayed —
+display and education, not execution-grade.
+
+### F15 Backtest-lite
+Criterion: rule-based strategy on daily bars (e.g. SMA crossover) with
+fees/slippage inputs, equity curve, drawdown, trade list; survivorship
+and lookahead warnings built into the UI. Education tool, labelled so.
+
+### F16 Macro regime panel
+Criterion: curated FRED composites (curve, spreads, labour, inflation
+trend) as small multiples with plain-language "what this measures" notes;
+no recession-probability theatre without methodology shown.
+
+### F17 AI briefing (optional, local-first)
+Criterion: optional summary of the day's watchlist headlines/filings via a
+user-configured model endpoint; sources cited per sentence; off by
+default; never advice-shaped output. Only if F1–F13 are solid.
+
+## Explicitly out of scope
+
+Trading/order entry · broker APIs · real-time data claims · social feeds ·
+accounts/multi-user · price predictions · "AI signals" · public hosting on
+scraped data.

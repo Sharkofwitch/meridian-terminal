@@ -1,0 +1,108 @@
+# Design — szark.org language, terminal density
+
+The reference is szark.org: ivory paper, serif display type, sage green,
+one red dot, zeiPAD restraint, liquid glass. The terminal borrows the
+*discipline* of Bloomberg (density, command bar, function codes, keyboard)
+and none of its costume (no black/orange, no monospace-everything, no
+blinking). Calm density: many numbers, zero shouting.
+
+## Tokens (starting values — tune in the browser, record changes here)
+
+```css
+:root {
+  --paper:        #FAF7F0;  /* ivory background */
+  --paper-raised: #FFFFFF;
+  --ink:          #1C1B17;  /* warm near-black */
+  --ink-muted:    #6E6A5E;
+  --sage:         #7D8C74;  /* primary accent */
+  --sage-deep:    #55624E;
+  --sage-tint:    #E9EDE3;  /* panel wash, selected rows */
+  --signal:       #C8402A;  /* the red dot — sparing: live marker, alerts */
+  --up:           #4C7A4F;  /* muted green, never neon */
+  --down:         #B04A3A;  /* muted brick red */
+  --line:         #E3DED2;  /* hairlines */
+  --glass:        rgba(255,255,255,.55);
+  --glass-line:   rgba(28,27,23,.08);
+}
+[data-theme="dark"] {
+  --paper:        #161511;
+  --paper-raised: #1F1E19;
+  --ink:          #EDE8DC;
+  --ink-muted:    #A39C8B;
+  --sage:         #9DB08F;
+  --sage-deep:    #B7C7A8;
+  --sage-tint:    #262B21;
+  --signal:       #E05B40;
+  --up:           #7FAE7C;
+  --down:         #D07A63;
+  --line:         #2C2A23;
+  --glass:        rgba(31,30,25,.55);
+  --glass-line:   rgba(237,232,220,.10);
+}
+```
+
+Rules: colour encodes meaning (up/down/stale/alert), never decoration.
+The red dot appears once per view at most — brand mark or live indicator,
+not both. Stale data desaturates toward `--ink-muted`; it never turns red
+(stale is not an alarm).
+
+## Typography
+
+- **Display / headings:** a serif with editorial character (e.g. Newsreader
+  or Source Serif 4), tight leading, sentence case. The terminal's voice.
+- **UI / labels:** a quiet grotesque (e.g. Inter), small caps labels with
+  letterspacing for panel headers.
+- **Numbers:** tabular figures everywhere (`font-variant-numeric:
+  tabular-nums`), right-aligned in tables, consistent decimals per column.
+  A monospace only for tickers/function codes, used sparingly.
+- Type scale is small and dense: 12–13 px data, 15 px body, serif 20–28 px
+  for the few headings. Density comes from layout, not tiny type.
+
+## Layout
+
+- **Command bar** fixed at top: glass, blur, one input. `AAPL ⏎` opens the
+  security page; `MACRO`, `NEWS NVDA`, `EARN`, `HELP` route to functions.
+  Autocomplete shows symbol, name, exchange, last price. `/` or `Ctrl+K`
+  focuses from anywhere; `Esc` returns.
+- **Panels** on a hairline grid: raised paper, 1 px `--line` borders,
+  12–16 px radius, glass only for overlays (command bar, menus, tooltips).
+  Panel header: small-caps title, source + as-of right-aligned in muted
+  type. That header is part of the design, not metadata chrome.
+- **Security page:** header (name, ticker, price, change, delay label),
+  chart panel dominant, then fundamentals / ratios / news+sentiment /
+  filings in a two-column flow. One scroll, no tabs hiding core data.
+- **Dashboard:** watchlist table, macro strip (rates, curve, CPI,
+  unemployment, VIX), headlines with sentiment, calendar countdowns.
+- **Phone width:** single column, command bar sticky, tables become
+  two-line rows; nothing essential requires horizontal scrolling.
+- **Motion:** 150–250 ms ease-out fades/slides on panel state change;
+  number changes tick via colour flash at most. No parallax, no animated
+  backgrounds — this is an instrument. Respect `prefers-reduced-motion`.
+
+## Keyboard model
+
+| Key | Action |
+| --- | --- |
+| `/` or `Ctrl+K` | focus command bar |
+| `AAPL ⏎` | open security |
+| `MACRO` / `NEWS <t>` / `EARN` / `HELP` | function routing |
+| `1`–`9` (in security page) | chart timeframe |
+| `g d` / `g w` / `g m` | go dashboard / watchlist / macro |
+| `?` | shortcut overlay |
+| `Esc` | back / blur |
+
+Every shortcut is listed in `HELP`; no hidden gestures.
+
+## States
+
+Loading = skeleton in panel shape, never spinner-only. Empty = one serif
+sentence saying what would appear here and why it doesn't. Error = reason,
+last-good timestamp if any, retry button. Stale = muted values + "stale
+since HH:MM" in the header. Delayed = "15 min delayed" beside the price,
+always, in the same size as the change figure.
+
+## Don'ts
+
+No black/orange. No neon green/red. No fake real-time blinking. No
+gradient hero. No stock-photo finance imagery. No emoji in UI. No panel
+without source + timestamp. No chart without labelled axes and units.

@@ -1,0 +1,80 @@
+# Roadmap — verifiable units, in order
+
+Each slice ends in a check, is verified before the next begins, and ships
+as its own branch + PR with evidence (see `AGENTS.md`). Do not start a
+slice whose predecessor's finish condition is unmet. Feature IDs refer to
+`features.md`.
+
+## Slice 0 — Skeleton that runs
+Monorepo layout (`web/`, `api/`, `docs/`), Docker Compose + dev commands,
+`.env.example`, health endpoints, CI (typecheck, lint, tests for both
+services), design tokens + PanelState primitives, empty dashboard shell
+with command bar routing to placeholder-free stub panels that render real
+empty states.
+**Done when:** clean clone → one command → terminal shell in browser,
+light/dark, phone width clean, CI green, PR evidence attached.
+
+## Slice 1 — Quotes & chart (F2, F1 core)
+yfinance provider + Stooq fallback behind `QuoteProvider`, SQLite cache
+with TTL/staleness, `/quote`, `/bars`, `/search`; security page with
+header (delay label, source, as-of) and candlestick chart + timeframes +
+SMA/EMA/RSI/MACD.
+**Done when:** `AAPL`, `MSFT`, a European listing (e.g. `SAP.DE`), an index
+(`^GSPC`), and a nonsense ticker all behave correctly, including provider
+failure (kill network → stale state, not crash); smoke script output in PR.
+
+## Slice 2 — Fundamentals (F3)
+EDGAR provider (tickers↔CIK, Company Facts), statement tables, ratio
+engine as pure functions with table-driven tests, formula tooltips,
+coverage state for non-EDGAR symbols.
+**Done when:** ratios for three known companies hand-checked against
+filings and recorded in PR; quarterly/annual toggle; 5+ years render.
+
+## Slice 3 — Watchlist + dashboard (F4)
+Local persistence, refresh-while-visible, sparklines, reorder,
+export/import; dashboard composition with macro strip placeholders wired
+to real panels in slice 4.
+**Done when:** watchlist survives reload, stale rows mute, keyboard path
+complete, JSON roundtrip tested.
+
+## Slice 4 — Macro (F5)
+FRED provider + curated series set, ECB rates, yield curve, release
+dates, missing-key configuration state.
+**Done when:** dashboard macro panel live with real key, graceful without;
+curve chart correct against published yields on a known date.
+
+## Slice 5 — News + sentiment (F6)
+RSS providers with dedupe, FinBERT scoring pipeline (stored once),
+per-headline labels, aggregate gauge with distribution, model-off
+degradation.
+**Done when:** ticker news page shows scored headlines with inputs visible;
+cold start without model download still serves unscored headlines.
+
+## Slice 6 — MVP hardening (F7 complete)
+HELP directory, shortcut overlay, error/empty/stale audit across panels,
+accessibility pass (focus order, contrast, reduced motion), README
+quickstart verified from clean clone by following it literally.
+**Done when:** a stranger can clone, run, and use it from README alone;
+defect list from exercised paths is empty or explicitly accepted.
+
+— MVP complete. Jakob reviews, merges slice by slice, then stage 2. —
+
+## Stage 2 slices (order by Jakob's pull, one PR each)
+7. Screener (F8) over in-repo universe, cached fundamentals.
+8. Earnings & calendar (F9).
+9. Portfolio view, display only (F10).
+10. Filings reader + insider table (F11).
+11. Comparison & export (F12).
+12. Local alerts (F13).
+
+## Stage 3 slices (only on explicit go)
+13. Options viewer (F14) with Greeks + assumptions shown.
+14. Backtest-lite (F15) with bias warnings in UI.
+15. Macro regime panel (F16).
+16. Optional AI briefing (F17), off by default, cited sources.
+
+## Standing rules per slice
+Branch + PR · goal + finish condition in PR body · exercised on real
+surface (desktop + phone) · evidence attached · docs updated in same PR ·
+Jakob merges. A slice that cannot meet its finish condition says so in the
+PR instead of quietly shrinking.
