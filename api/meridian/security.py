@@ -1,10 +1,12 @@
 import ipaddress
 import secrets
+import socket
 import time
 from collections.abc import Callable
 from math import ceil
 
 DEFAULT_RATE_LIMIT = 60
+COARSE_RATE_LIMIT = 600
 DEFAULT_RATE_WINDOW_SECONDS = 60
 
 
@@ -14,15 +16,43 @@ def authorized(supplied: str | None, expected: str | None) -> bool:
     return secrets.compare_digest((supplied or "").encode(), expected.encode())
 
 
-def client_address(peer: str | None, cloudflare: str | None) -> str:
-    # Cloudflare replaces this header at the edge; compose keeps the API off
-    # the public interface, so a validated value is the real client address.
-    if cloudflare:
-        try:
-            return str(ipaddress.ip_address(cloudflare.strip()))
-        except ValueError:
-            pass
-    return peer or "unknown"
+def normalize_address(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
+def cloudflare_trusted(peer: str | None, setting: str | None) -> bool:
+    if setting and setting.strip().lower() in {"1", "true", "yes", "on"}:
+        return True
+    peer_ip = normalize_address(peer)
+    if not peer_ip:
+        return False
+    try:
+        infos = socket.getaddrinfo("cloudflared", None, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    return any(
+        isinstance(info[4][0], str) and normalize_address(info[4][0]) == peer_ip
+        for info in infos
+    )
+
+
+def client_address(
+    peer: str | None,
+    forwarded: str | None = None,
+    cloudflare: str | None = None,
+    *,
+    trust_cloudflare: bool = False,
+) -> str:
+    if address := normalize_address(forwarded):
+        return address
+    if trust_cloudflare and (address := normalize_address(cloudflare)):
+        return address
+    return normalize_address(peer) or peer or "unknown"
 
 
 class EdgeLimiter:

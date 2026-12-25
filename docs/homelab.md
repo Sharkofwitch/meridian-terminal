@@ -1,6 +1,6 @@
 # Homelab API
 
-Runbook for the Meridian FastAPI service on Jakob's szark-iMac. The API runs
+Runbook for the Meridian FastAPI service on a homelab server. The API runs
 in Docker with a SQLite cache on the `market-data` named volume and is
 reached over HTTPS through **Cloudflare Tunnel**. The web frontend stays
 local for now; a later Vercel frontend will use the same `API_URL` +
@@ -12,22 +12,33 @@ local for now; a later Vercel frontend will use the same `API_URL` +
   `X-Meridian-Key: <API_SHARED_SECRET>` (constant-time compare in
   `api/meridian/security.py`). Missing or wrong key returns the designed
   `401` envelope `{error: {code: "unauthorized", message}, asOf, source}`.
-- `/health` is open and returns only the status envelope; it is not rate
-  limited.
+- `/health` is open and returns only the status envelope; it is exempt from
+  the authenticated budget but still consumes the coarse pre-auth budget.
 - The Next.js route handler adds `X-Meridian-Key` server-side from its own
   `API_SHARED_SECRET`. The key is never sent to the browser and is stripped
   from response headers. If the secret is missing the proxy returns `503`
   instead of calling the API without it.
-- The edge allows **60 authenticated requests per 60 s per client IP**
-  (`api/meridian/security.py` constants; fixed window, `429` with
-  `Retry-After` and `retryAfter` in the error envelope). Behind Cloudflare
-  Tunnel a valid `CF-Connecting-IP` header is the client address; otherwise
-  the peer address is used. Rejected `401` requests do not consume the
-  budget. `/health` is exempt.
+- The proxy also sets a server-to-server `X-Meridian-Client-IP` header from
+  the first validated `X-Forwarded-For` hop and drops any client-supplied
+  copy of that header. It assumes the hosting edge overwrites
+  `X-Forwarded-For` (Vercel does; a self-hosted web process must stay on
+  loopback or sit behind a trusted reverse proxy that rewrites it).
+- A coarse fixed-window limit of **600 requests per 60 s per client IP**
+  runs before auth and covers every path, including `/health` and rejected
+  `401`s. After auth, a second fixed-window limit allows **60 requests per
+  60 s per client IP** (`api/meridian/security.py` constants; both return
+  `429` with `Retry-After` and `retryAfter` in the error envelope).
+- Client address precedence: with the valid shared key, a validated
+  `X-Meridian-Client-IP` header; otherwise a validated `CF-Connecting-IP`
+  header only when `TRUST_CF_CONNECTING_IP` is truthy or the peer resolves
+  to the Compose `cloudflared` service; otherwise the peer address.
+  `CF-Connecting-IP` is not trusted by default. Set
+  `TRUST_CF_CONNECTING_IP=true` only when the API is exclusively behind
+  Cloudflare, such as the wiring B host connector below.
 - Provider budgets are unchanged (Yahoo 350 ms spacing, Stooq 1 s, EDGAR
   200 ms across both SEC hosts; see `docs/data-sources.md` and
-  `api/meridian/providers/limits.py`). The edge limit is there so a leaked
-  key cannot drain those upstream budgets.
+  `api/meridian/providers/limits.py`). The edge limits are there so abuse
+  or a leaked key cannot drain those upstream budgets.
 - The API is published on `127.0.0.1:8000` only. Cloudflare Tunnel is the
   public HTTPS path. The API image contains no `.env` (`.dockerignore` only
   copies code and lockfiles).
@@ -96,7 +107,10 @@ ingress:
 
 The compose-side wiring for this path is the existing
 `127.0.0.1:8000:8000` API port binding; no public interface is exposed.
-Cloudflare handles HTTPS; never bind the API to `0.0.0.0` directly.
+Cloudflare handles HTTPS; never bind the API to `0.0.0.0` directly. Because
+this connector runs on the host rather than in the Compose network, also set
+`TRUST_CF_CONNECTING_IP=true` in `.env` so direct API clients are bucketed by
+their `CF-Connecting-IP` address instead of the host peer address.
 
 ## Start, stop, update
 
@@ -224,7 +238,8 @@ browser network tab or logs:
    from `https://meridian-api.example.com/quote/AAPL` without the key. A
    Cloudflare `502`/`530` points at the connector/ingress, not the API.
 5. **Rate limit or upstream state:** `429` with `Retry-After` is the
-   per-IP edge limit; wait the indicated seconds. `429`/`503` with source
+   per-IP edge limit (600 requests/60 s coarse pre-auth or 60 authenticated
+   requests/60 s); wait the indicated seconds. `429`/`503` with source
    `Yahoo Finance`/`SEC EDGAR`/`Stooq` is the upstream provider budget or
    outage, not the edge limit. Browser `/api/openapi.json` is always `404`
    by allowlist design; request `/openapi.json` directly with the header if

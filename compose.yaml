@@ -6,6 +6,7 @@ services:
       STOOQ_API_KEY: ${STOOQ_API_KEY:-}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
       API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
+      TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-}
     volumes:
       - market-data:/app/data
     ports:

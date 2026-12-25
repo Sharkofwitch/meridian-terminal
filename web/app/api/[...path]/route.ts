@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { symbolPattern } from "../../commands";
 
 const api = process.env.API_URL ?? "http://127.0.0.1:8000";
@@ -7,6 +8,11 @@ function failure(status: number, code: string, message: string) {
     error: { code, message },
     source: "Meridian web", asOf: new Date().toISOString(),
   }, { status });
+}
+
+function clientIp(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded && isIP(forwarded) ? forwarded : undefined;
 }
 
 function allowed(path: string) {
@@ -28,12 +34,16 @@ export async function GET(request: Request) {
   if (!secret) {
     return failure(503, "service_unavailable", "The data service is not configured.");
   }
+  // Forward only server-owned fields; client-supplied key or IP copies are dropped.
+  const forwarded: Record<string, string> = { "X-Meridian-Key": secret };
+  const ip = clientIp(request);
+  if (ip) forwarded["X-Meridian-Client-IP"] = ip;
   try {
     const response = await fetch(api + pathname.slice("/api".length) + search, {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(20_000),
-      headers: { "X-Meridian-Key": secret },
+      headers: forwarded,
     });
     const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
     const retry = response.headers.get("Retry-After");

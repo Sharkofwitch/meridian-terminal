@@ -131,15 +131,20 @@ with `503`. The Next.js route handler adds the header server-side from its
 environment and never exposes the key to the browser or in client response
 headers. `/health` stays open and returns only the status envelope.
 
-After auth, a fixed-window per-IP edge budget of 60 requests per 60 s
-protects the unchanged upstream provider budgets (Yahoo 350 ms, Stooq 1 s,
-EDGAR 200 ms). Excess requests get `429` with `Retry-After` and
-`retryAfter`; rejected `401` requests and `/health` do not consume budget.
-The client address is the validated `CF-Connecting-IP` header when present
-(Cloudflare Tunnel overwrites it at the edge; the API is bound to loopback
-otherwise), falling back to the peer address. Tune the constants in
-`api/meridian/security.py` if needed; see [homelab.md](homelab.md) for the
-deployment runbook.
+A coarse fixed-window per-IP budget of 600 requests per 60 s runs before auth
+and covers every path, including `/health` and rejected `401`s. After auth, a
+second fixed-window budget allows 60 requests per 60 s per client IP. Excess
+requests get `429` with `Retry-After` and `retryAfter`; upstream provider
+budgets stay unchanged (Yahoo 350 ms, Stooq 1 s, EDGAR 200 ms). The Next.js
+proxy derives the client IP from the first validated `X-Forwarded-For` hop
+supplied by its hosting edge and overwrites the server-side-only
+`X-Meridian-Client-IP` header, dropping any browser-supplied copy. The API
+trusts that header only on a request with the valid shared key; otherwise it
+uses a validated `CF-Connecting-IP` only when `TRUST_CF_CONNECTING_IP` is
+enabled or the peer resolves to the Compose `cloudflared` service, then falls
+back to the peer address. `CF-Connecting-IP` is not trusted by default. Tune
+the constants in `api/meridian/security.py` if needed; see
+[homelab.md](homelab.md) for the deployment runbook and trust assumptions.
 
 `/bars` accepts `1d`/`1w` (5-minute bars) and `1m`/`6m`/`1y`/`5y`/`max`
 (daily). `interval` is optional and must agree with the range. For
@@ -157,6 +162,7 @@ FRED_API_KEY=            # free key, fred.stlouisfed.org
 STOOQ_API_KEY=           # optional, Stooq daily CSV access
 SEC_USER_AGENT=          # "meridian-terminal your@email" — EDGAR requires it
 API_SHARED_SECRET=       # required: openssl rand -hex 32; API + web proxy
+TRUST_CF_CONNECTING_IP=  # optional: trust CF-Connecting-IP from any peer
 CLOUDFLARE_TUNNEL_TOKEN= # optional: compose --profile tunnel connector
 ALPHA_VANTAGE_KEY=       # optional, stage 2
 DATA_DIR=./data          # SQLite + model cache
@@ -214,12 +220,12 @@ says so. No API call is involved; the strip recomputes locally.
 
 ## Deployment notes
 
-Local-first is the product. The API runs in Docker on the szark-iMac
-homelab behind HTTPS through Cloudflare Tunnel + the shared secret header
-on port `127.0.0.1:8000`, with SQLite on the `market-data` named volume.
-The web frontend stays local for now; a later Vercel frontend uses the same
-`API_URL` + `API_SHARED_SECRET` server-side contract. See
-[homelab.md](homelab.md). Watchlist/portfolio data stays in the browser's
-local storage or the local SQLite, never in a third-party cloud by default.
-Public multi-user hosting is explicitly out of scope (data licensing, see
-README honest limits).
+Local-first is the product. The API runs in Docker on a self-hosted
+homelab server, published over HTTPS through Cloudflare Tunnel with the
+shared secret header on port `127.0.0.1:8000` and SQLite on the
+`market-data` named volume. The web frontend stays local for now; a later
+Vercel frontend uses the same `API_URL` + `API_SHARED_SECRET` server-side
+contract. See [homelab.md](homelab.md). Watchlist/portfolio data stays in
+the browser's local storage or the local SQLite, never in a third-party
+cloud by default. Public multi-user hosting is explicitly out of scope
+(data licensing, see README honest limits).

@@ -35,7 +35,13 @@ from .providers import SourceError
 from .providers.edgar import Edgar
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
-from .security import EdgeLimiter, authorized, client_address
+from .security import (
+    COARSE_RATE_LIMIT,
+    EdgeLimiter,
+    authorized,
+    client_address,
+    cloudflare_trusted,
+)
 
 
 @asynccontextmanager
@@ -45,6 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     path = directory / "market.sqlite"
     app.state.market = Market(path, Yahoo(directory), Stooq())
     app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
+    app.state.coarse_limiter = EdgeLimiter(limit=COARSE_RATE_LIMIT)
     app.state.limiter = EdgeLimiter()
     yield
 
@@ -79,17 +86,31 @@ def edge_error(
 async def protect(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
+    expected = os.getenv("API_SHARED_SECRET")
+    supplied = request.headers.get("x-meridian-key")
+    key_ok = bool(expected) and authorized(supplied, expected)
+    peer = request.client.host if request.client else None
+    cloudflare = request.headers.get("cf-connecting-ip")
+    # Only the server-side proxy holds the key, so unauthenticated callers cannot
+    # spoof its client-IP header to dodge the pre-auth budget.
+    address = client_address(
+        peer,
+        request.headers.get("x-meridian-client-ip") if key_ok else None,
+        cloudflare,
+        trust_cloudflare=bool(cloudflare)
+        and cloudflare_trusted(peer, os.getenv("TRUST_CF_CONNECTING_IP")),
+    )
+    coarse: EdgeLimiter = request.app.state.coarse_limiter
+    wait = coarse.check(address)
+    if wait:
+        return edge_error(429, "Too many requests. Try again later.", wait)
     if request.url.path != "/health":
-        expected = os.getenv("API_SHARED_SECRET")
         if not expected:
             return edge_error(503, "API_SHARED_SECRET is not configured.")
-        if not authorized(request.headers.get("x-meridian-key"), expected):
+        if not key_ok:
             return edge_error(401, "Missing or invalid X-Meridian-Key.")
         limiter: EdgeLimiter = request.app.state.limiter
-        peer = request.client.host if request.client else None
-        wait = limiter.check(
-            client_address(peer, request.headers.get("cf-connecting-ip"))
-        )
+        wait = limiter.check(address)
         if wait:
             return edge_error(429, "Too many requests. Try again later.", wait)
     return await call_next(request)

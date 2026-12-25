@@ -125,9 +125,7 @@ def test_routes_and_generated_contract(
         assert [r["data"]["symbol"] for r in bars_batch["data"]] == ["MSFT", "AAPL"]
         assert all(len(r["data"]["bars"]) == 31 for r in bars_batch["data"])
         assert (
-            client.get(
-                "/bars?symbols=A,B,C,D,E,F,G,H,I,J,K", headers=KEY
-            ).status_code
+            client.get("/bars?symbols=A,B,C,D,E,F,G,H,I,J,K", headers=KEY).status_code
             == 422
         )
         assert client.get("/bars?symbols=,", headers=KEY).status_code == 422

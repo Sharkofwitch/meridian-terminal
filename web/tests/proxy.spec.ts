@@ -87,6 +87,80 @@ test("the proxy keeps the shared key server-side and fails closed without it", a
   }
 });
 
+test("the proxy forwards the real client IP and ignores browser-supplied copies", async () => {
+  const previous = process.env.API_SHARED_SECRET;
+  const original = globalThis.fetch;
+  const seen: { path: string; ip: string | null }[] = [];
+  try {
+    process.env.API_SHARED_SECRET = "proxy-test-secret";
+    globalThis.fetch = async (input, init) => {
+      const headers = new Headers(init?.headers);
+      seen.push({ path: new URL(String(input)).pathname, ip: headers.get("x-meridian-client-ip") });
+      return Response.json(
+        { data: { status: "ok" }, asOf: new Date().toISOString(), source: "Meridian API", stale: false },
+      );
+    };
+    const first = await GET(new Request("http://localhost/api/health", {
+      headers: {
+        "X-Forwarded-For": "203.0.113.10, 10.0.0.1",
+        "X-Meridian-Client-IP": "198.51.100.99",
+      },
+    }));
+    const second = await GET(new Request("http://localhost/api/health", {
+      headers: {
+        "X-Forwarded-For": "203.0.113.11",
+        "X-Meridian-Client-IP": "198.51.100.98",
+      },
+    }));
+    const invalid = await GET(new Request("http://localhost/api/health", {
+      headers: {
+        "X-Forwarded-For": "not-an-ip",
+        "X-Meridian-Client-IP": "198.51.100.97",
+      },
+    }));
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(invalid.status).toBe(200);
+    expect(await first.text()).not.toContain("203.0.113.10");
+    expect(first.headers.get("x-meridian-client-ip")).toBeNull();
+    expect(seen).toEqual([
+      { path: "/health", ip: "203.0.113.10" },
+      { path: "/health", ip: "203.0.113.11" },
+      { path: "/health", ip: null },
+    ]);
+  } finally {
+    globalThis.fetch = original;
+    if (previous === undefined) delete process.env.API_SHARED_SECRET;
+    else process.env.API_SHARED_SECRET = previous;
+  }
+});
+
+test("through the proxy, real client IPs get separate limit buckets and spoofed copies are ignored", async ({
+  request,
+}, testInfo) => {
+  const ranges: Record<string, [number, number]> = {
+    desktop: [101, 102],
+    phone: [111, 112],
+    "webkit-phone": [121, 122],
+  };
+  const [first, second] = ranges[testInfo.project.name] ?? [131, 132];
+  const firstIp = `198.51.100.${first}`;
+  const secondIp = `198.51.100.${second}`;
+  const path = "/api/bars/AAPL?range=invalid";
+  for (let i = 0; i < 60; i++) {
+    const response = await request.get(path, { headers: { "X-Forwarded-For": firstIp } });
+    expect(response.status()).toBe(422);
+  }
+  const blocked = await request.get(path, {
+    headers: { "X-Forwarded-For": firstIp, "X-Meridian-Client-IP": secondIp },
+  });
+  expect(blocked.status()).toBe(429);
+  const other = await request.get(path, {
+    headers: { "X-Forwarded-For": secondIp, "X-Meridian-Client-IP": firstIp },
+  });
+  expect(other.status()).toBe(422);
+});
+
 test("undocumented API paths return a local 404", async ({ request }) => {
   const response = await request.get("/api/openapi.json");
   expect(response.status()).toBe(404);

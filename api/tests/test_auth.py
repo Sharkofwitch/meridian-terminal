@@ -1,3 +1,4 @@
+import socket
 from datetime import datetime
 from pathlib import Path
 
@@ -92,6 +93,7 @@ def test_edge_rate_limit_is_per_ip(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("TRUST_CF_CONNECTING_IP", "true")
     with TestClient(app) as client:
         ip = {"CF-Connecting-IP": "203.0.113.10"}
         for _ in range(60):
@@ -110,3 +112,131 @@ def test_edge_rate_limit_is_per_ip(
         assert client.get("/openapi.json", headers={**KEY, **other}).status_code == 200
         assert client.get("/openapi.json", headers=ip).status_code == 401
         assert client.get("/health").status_code == 200
+
+
+def test_proxy_client_ip_header_gets_separate_rate_limit_buckets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    with TestClient(app) as client:
+        first = {"X-Meridian-Client-IP": "203.0.113.20"}
+        for _ in range(60):
+            assert (
+                client.get("/openapi.json", headers={**KEY, **first}).status_code == 200
+            )
+        blocked = client.get("/openapi.json", headers={**KEY, **first})
+        assert blocked.status_code == 429
+        assert "203.0.113.20" not in blocked.text
+
+        second = {"X-Meridian-Client-IP": "203.0.113.21"}
+        assert client.get("/openapi.json", headers={**KEY, **second}).status_code == 200
+
+
+def test_cf_connecting_ip_is_ignored_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    with TestClient(app) as client:
+        first = {"CF-Connecting-IP": "203.0.113.30"}
+        for _ in range(60):
+            assert (
+                client.get("/openapi.json", headers={**KEY, **first}).status_code == 200
+            )
+        spoofed = {"CF-Connecting-IP": "203.0.113.31"}
+        blocked = client.get("/openapi.json", headers={**KEY, **spoofed})
+        assert blocked.status_code == 429
+        assert "203.0.113.31" not in blocked.text
+
+
+def test_cf_connecting_ip_is_trusted_for_a_cloudflared_peer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.setattr(
+        "meridian.security.socket.getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("172.18.0.9", 0),
+            )
+        ],
+    )
+    with TestClient(app, client=("172.18.0.9", 50000)) as client:
+        first = {"CF-Connecting-IP": "203.0.113.40"}
+        for _ in range(60):
+            assert (
+                client.get("/openapi.json", headers={**KEY, **first}).status_code == 200
+            )
+        assert (
+            client.get(
+                "/openapi.json",
+                headers={**KEY, "CF-Connecting-IP": "203.0.113.40"},
+            ).status_code
+            == 429
+        )
+        other = {"CF-Connecting-IP": "203.0.113.41"}
+        assert client.get("/openapi.json", headers={**KEY, **other}).status_code == 200
+
+
+def test_coarse_limit_runs_before_auth_and_covers_health(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("meridian.main.COARSE_RATE_LIMIT", 5)
+    with TestClient(app) as client:
+        for _ in range(3):
+            assert client.get("/health").status_code == 200
+        for _ in range(2):
+            assert client.get("/openapi.json").status_code == 401
+        for path, headers in (("/health", {}), ("/openapi.json", KEY)):
+            blocked = client.get(path, headers=headers)
+            assert_error(
+                blocked,
+                429,
+                "too_many_requests",
+                "Too many requests. Try again later.",
+            )
+            assert 0 < int(blocked.headers["Retry-After"]) <= 60
+            assert blocked.json()["error"]["retryAfter"] == int(
+                blocked.headers["Retry-After"]
+            )
+
+
+def test_coarse_limit_is_per_client_ip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("meridian.main.COARSE_RATE_LIMIT", 2)
+    with TestClient(app) as client:
+        first = {**KEY, "X-Meridian-Client-IP": "203.0.113.50"}
+        assert client.get("/health", headers=first).status_code == 200
+        assert client.get("/health", headers=first).status_code == 200
+        assert client.get("/health", headers=first).status_code == 429
+        second = {**KEY, "X-Meridian-Client-IP": "203.0.113.51"}
+        assert client.get("/health", headers=second).status_code == 200
+
+
+def test_unauthenticated_callers_cannot_spoof_client_ip_headers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("TRUST_CF_CONNECTING_IP", raising=False)
+    monkeypatch.setattr("meridian.main.COARSE_RATE_LIMIT", 2)
+    with TestClient(app) as client:
+        first = {
+            "X-Meridian-Client-IP": "203.0.113.60",
+            "CF-Connecting-IP": "203.0.113.61",
+        }
+        assert client.get("/health", headers=first).status_code == 200
+        assert client.get("/health", headers=first).status_code == 200
+        rotated = {
+            "X-Meridian-Client-IP": "203.0.113.62",
+            "CF-Connecting-IP": "203.0.113.63",
+        }
+        assert client.get("/health", headers=rotated).status_code == 429
