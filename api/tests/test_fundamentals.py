@@ -10,6 +10,8 @@ from meridian.main import app
 from meridian.models import Filings, MarketResponse, Quote, Statement, TickerIndex
 from meridian.providers import SourceError
 
+KEY = {"X-Meridian-Key": "test-secret"}
+
 
 def test_fundamentals_contract_and_local_coverage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -17,15 +19,15 @@ def test_fundamentals_contract_and_local_coverage(
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
     with TestClient(app) as client:
-        paths = client.get("/openapi.json").json()["paths"]
+        paths = client.get("/openapi.json", headers=KEY).json()["paths"]
         responses = paths["/fundamentals/{symbol}"]["get"]["responses"]
         assert {"200", "404", "422", "429", "502", "503", "504"} <= responses.keys()
-        assert client.get("/fundamentals/!bad").status_code == 422
+        assert client.get("/fundamentals/!bad", headers=KEY).status_code == 422
         for symbol in ("SAP.DE", "%5EGSPC", "EURUSD%3DX"):
-            result = client.get(f"/fundamentals/{symbol}")
+            result = client.get(f"/fundamentals/{symbol}", headers=KEY)
             assert result.status_code == 404
             assert "EDGAR coverage" in result.json()["error"]["message"]
-        result = client.get("/fundamentals/aapl")
+        result = client.get("/fundamentals/aapl", headers=KEY)
         assert result.status_code == 503
         assert "SEC_USER_AGENT" in result.json()["error"]["message"]
         assert result.json()["source"] == "SEC EDGAR" and result.json()["asOf"]

@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 
 from meridian.main import app
 
+KEY = {"X-Meridian-Key": "test-secret"}
+
 
 def test_health_matches_contract() -> None:
     with TestClient(app) as client:
@@ -15,7 +17,7 @@ def test_health_matches_contract() -> None:
         assert body["source"] == "Meridian API"
         assert body["data"] == {"status": "ok"}
         assert body["stale"] is False
-        spec = client.get("/openapi.json").json()
+        spec = client.get("/openapi.json", headers=KEY).json()
         health = spec["paths"]["/health"]["get"]["responses"]["200"]
         ref = health["content"]["application/json"]["schema"]["$ref"]
         schema = spec["components"]["schemas"][ref.split("/")[-1]]
@@ -24,7 +26,7 @@ def test_health_matches_contract() -> None:
 
 def test_missing_resource_is_a_dated_error() -> None:
     with TestClient(app) as client:
-        response = client.get("/absent")
+        response = client.get("/absent", headers=KEY)
         assert response.status_code == 404
         error = response.json()
         assert error["error"] == {"code": "not_found", "message": "Not Found"}
