@@ -3,7 +3,7 @@ import { symbolPattern } from "../../commands";
 const api = process.env.API_URL ?? "http://127.0.0.1:8000";
 
 function allowed(path: string) {
-  if (["/api/health", "/api/quotes", "/api/search"].includes(path)) return true;
+  if (["/api/health", "/api/quotes", "/api/bars", "/api/search"].includes(path)) return true;
   const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
   try {
     return listing && symbolPattern.test(decodeURIComponent(listing[1]).toUpperCase());

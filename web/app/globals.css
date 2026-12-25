@@ -37,9 +37,12 @@ body {
   background: var(--paper);
   color: var(--ink);
   font: 15px/1.5 "Inter Variable", sans-serif;
-  font-variant-numeric: tabular-nums;
   min-height: 100dvh;
 }
+/* Separate rule on purpose: the CSS compiler moves the font shorthand
+   after a font-variant-numeric longhand in the same rule, and the
+   shorthand resets it to normal. Figures are tabular everywhere. */
+html body { font-variant-numeric: tabular-nums; }
 button, [role=option] { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--sage-deep); outline-offset: 3px; }
 :where(button, a) { transition: background-color 180ms ease-out; }
@@ -112,9 +115,11 @@ dt { min-width: 98px; }
 .skeleton i:last-child { width: 70%; }
 footer { margin-top: 24px; padding: 16px 0 32px; border-top: 1px solid var(--line); }
 @keyframes appear { from { opacity: 0; transform: translateY(3px); } }
+@media (max-width: 1100px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 820px) {
   :root { --width: calc(100% - 32px); }
-  .workspace { grid-template-columns: minmax(0, 1fr); }
   .command-inner { gap: 12px; }
   .panel-header { padding: 13px 16px; }
   .panel-body { padding: 10px 16px 16px; }
@@ -318,7 +323,7 @@ body:has(.session-strip) .brand::after { display: none; }
 .watch-list { display: grid; }
 .watch-row {
   display: grid; align-items: center; gap: 2px 16px; padding-block: 12px;
-  grid-template-columns: minmax(130px, 1.2fr) 104px minmax(150px, 1fr) auto;
+  grid-template-columns: minmax(110px, 1.2fr) 104px minmax(130px, 1fr) auto;
   grid-template-areas: "symbol spark price controls" "meta meta meta meta";
 }
 .watch-row + .watch-row { border-top: 1px solid var(--line); }
@@ -330,7 +335,7 @@ body:has(.session-strip) .brand::after { display: none; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .watch-spark { grid-area: spark; display: grid; place-items: center; min-height: 28px; }
-.sparkline { width: 96px; height: 28px; stroke: var(--sage-deep); stroke-width: 1.6; }
+.sparkline { width: min(96px, 100%); height: 28px; stroke: var(--sage-deep); stroke-width: 1.6; }
 .sparkline.up { stroke: var(--up); }
 .sparkline.down { stroke: var(--down); }
 .sparkline polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
@@ -366,14 +371,25 @@ body:has(.session-strip) .brand::after { display: none; }
 }
 @media (max-width: 600px) {
   .watch-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* The symbol column keeps a floor: sized by the price alone, it
+       squeezed "SAP.DE" and company names into single characters. */
+    grid-template-columns: minmax(118px, 1fr) minmax(0, 1.1fr);
     grid-template-areas: "symbol controls" "spark price" "meta meta";
   }
-  .watch-spark { justify-items: start; }
+  .watch-controls { justify-self: end; }
+  .watch-spark { justify-items: start; min-width: 0; }
   .watch-symbol span { white-space: normal; overflow: visible; }
-  .watch-price { justify-content: flex-end; }
+  .watch-price { justify-content: flex-end; min-width: 0; }
   .watch-add input { max-width: none; font-size: 16px; }
+  /* Place, band and status stack full-width: side by side, the status
+     text squeezes the city name to one character per line at 320px. */
+  .session-axis, .session-row { grid-template-columns: minmax(0, 1fr); }
+  .session-place { grid-column: 1; grid-row: 1; }
+  .session-band { grid-column: 1; grid-row: 2; }
+  .session-status {
+    grid-column: 1; grid-row: 3; justify-content: flex-start;
+    text-align: left; flex-wrap: wrap; align-items: center;
+  }
   .session-place span { font-size: 11px; }
-  .session-status { flex-direction: column; align-items: flex-end; gap: 3px; }
   .security .page-title { flex-wrap: wrap; }
 }

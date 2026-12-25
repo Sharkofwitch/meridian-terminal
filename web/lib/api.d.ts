@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bars Batch */
+        get: operations["bars_batch_bars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bars/{symbol}": {
         parameters: {
             query?: never;
@@ -154,6 +171,16 @@ export interface components {
         /** Envelope[Health] */
         Envelope_Health_: {
             data: components["schemas"]["Health"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+        };
+        /** Envelope[list[Union[MarketResponse[History], Failure]]] */
+        Envelope_list_Union_MarketResponse_History___Failure___: {
+            /** Data */
+            data: (components["schemas"]["MarketResponse_History_"] | components["schemas"]["Failure"])[];
             asOf: components["schemas"]["Timestamp"];
             /** Source */
             source: string;
@@ -564,6 +591,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_list_Union_MarketResponse_Quote___Failure___"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    bars_batch_bars_get: {
+        parameters: {
+            query: {
+                symbols: string;
+                range?: components["schemas"]["Range"];
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_Union_MarketResponse_History___Failure___"];
                 };
             };
             /** @description Not Found */

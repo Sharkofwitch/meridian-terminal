@@ -96,7 +96,13 @@ def test_routes_and_generated_contract(
     with TestClient(app) as client:
         app.state.market = Market(tmp_path / "test.sqlite", yahoo, stooq)
         paths = client.get("/openapi.json").json()["paths"]
-        for endpoint in ["/quote/{symbol}", "/bars/{symbol}", "/quotes", "/search"]:
+        for endpoint in [
+            "/quote/{symbol}",
+            "/bars/{symbol}",
+            "/quotes",
+            "/bars",
+            "/search",
+        ]:
             responses = paths[endpoint]["get"]["responses"]
             assert "200" in responses and "503" in responses
         result = client.get("/quote/aapl")
@@ -110,6 +116,12 @@ def test_routes_and_generated_contract(
         batch = client.get("/quotes?symbols=AAPL,MSFT,AAPL").json()
         assert [r["data"]["symbol"] for r in batch["data"]] == ["AAPL", "MSFT"]
         assert yahoo.calls.count(("AAPL", "quote")) == 1
+        # Bars batch the same way, in request order, deduped, capped.
+        bars_batch = client.get("/bars?symbols=MSFT,AAPL,MSFT&range=1m").json()
+        assert [r["data"]["symbol"] for r in bars_batch["data"]] == ["MSFT", "AAPL"]
+        assert all(len(r["data"]["bars"]) == 31 for r in bars_batch["data"])
+        assert client.get("/bars?symbols=A,B,C,D,E,F,G,H,I,J,K").status_code == 422
+        assert client.get("/bars?symbols=,").status_code == 422
         daily = client.get("/bars/SAP.DE?range=1m&interval=1d").json()["data"]
         assert len(daily["bars"]) == 31 and len(daily["priorCloses"]) >= 200
         assert daily["bars"][0]["t"] == "2026-04-28"

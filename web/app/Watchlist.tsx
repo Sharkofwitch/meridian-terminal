@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { number, precision } from "../lib/format";
-import { useMarket, value } from "../lib/useMarket";
 import { useWatchlist } from "../lib/useWatchlist";
+import { useWatchlistData, type RowData } from "../lib/useWatchlistData";
 import {
   parseWatchlistFile,
   serializeWatchlist,
@@ -32,27 +32,36 @@ function Sparkline({ closes, label }: { closes: number[]; label: string }) {
 
 type RowProps = {
   entry: WatchlistEntry;
+  data: RowData | undefined;
+  knownName: string | undefined;
   first: boolean;
   last: boolean;
   onMove: (symbol: string, delta: -1 | 1) => void;
   onRemove: (symbol: string) => void;
+  onRetry: (symbol: string) => void;
 };
 
-function WatchlistRow({ entry, first, last, onMove, onRemove }: RowProps) {
+function WatchlistRow({ entry, data, knownName, first, last, onMove, onRemove, onRetry }: RowProps) {
   const { symbol } = entry;
-  const path = `/${encodeURIComponent(symbol)}`;
-  const quote = useMarket("quote", path);
-  const history = useMarket("bars", `${path}?range=1m`);
-  const reading = value(quote);
-  const series = value(history);
+  const quote = data?.quote;
+  const history = data?.history;
+  const reading = quote && "data" in quote ? quote.data : undefined;
+  const series = history && "data" in history ? history.data : undefined;
   const closes = series?.bars.map((bar) => bar.c) ?? [];
   const stale = quote?.status === "stale" || history?.status === "stale";
   const status = stale ? "stale" : quote?.status ?? "loading";
-  const retry = () => {
-    if (quote && "retry" in quote) quote.retry?.();
-    if (history && "retry" in history) history.retry?.();
-  };
   const staleState = quote?.status === "stale" ? quote : history?.status === "stale" ? history : null;
+  // One dead service fails quote and history with the same words; say
+  // it once, in the price slot, and keep the name we already know.
+  const quoteReason = quote && !reading && quote.status !== "ok" ? quote.reason : undefined;
+  const historyReason =
+    history && !series && (history.status === "error" || history.status === "empty")
+      ? history.reason
+      : undefined;
+  const sameFailure = quoteReason !== undefined && quoteReason === historyReason;
+  const canRetry = [quote, history].some(
+    (state) => state && (state.status === "error" || (state.status === "stale" && state.retry)),
+  );
 
   // Moving to an edge disables the pressed button, which would drop
   // keyboard focus to the body; hand focus to the opposite direction.
@@ -74,7 +83,7 @@ function WatchlistRow({ entry, first, last, onMove, onRemove }: RowProps) {
     <li className="watch-row" data-status={status}>
       <div className="watch-symbol">
         <Link href={commandHref(symbol)}><code>{symbol}</code></Link>
-        <span>{reading?.name ?? series?.name ?? " "}</span>
+        <span>{reading?.name ?? series?.name ?? knownName ?? "\u00a0"}</span>
       </div>
       <div className="watch-spark">
         {series ? (
@@ -83,7 +92,7 @@ function WatchlistRow({ entry, first, last, onMove, onRemove }: RowProps) {
             label={`${symbol} one-month closes, ${closes.length} bars, first ${closes[0]}, latest ${closes.at(-1)}`}
           />
         ) : history ? (
-          <span className="sparkline-empty">History unavailable</span>
+          <span className="sparkline-empty">{sameFailure ? "—" : "History unavailable"}</span>
         ) : (
           <span className="sparkline-empty">Loading…</span>
         )}
@@ -133,14 +142,13 @@ function WatchlistRow({ entry, first, last, onMove, onRemove }: RowProps) {
           <span role="status">
             {" "}· Stale since <time dateTime={staleState.staleSince}>{stamp(staleState.staleSince)}</time>.{" "}
             {staleState.reason}
-            <button className="retry-link" onClick={retry}>Retry</button>
           </span>
         )}
-        {history && !series && (history.status === "error" || history.status === "empty") && (
-          <span role="alert">{" "}· History unavailable: {history.reason}</span>
+        {historyReason && !sameFailure && (
+          <span role="alert">{" "}· History unavailable: {historyReason}</span>
         )}
-        {!staleState && (quote?.status === "error" || history?.status === "error") && (
-          <button className="retry-link" onClick={retry}>Retry</button>
+        {canRetry && (
+          <button className="retry-link" onClick={() => onRetry(symbol)}>Retry</button>
         )}
       </p>
     </li>
@@ -149,21 +157,62 @@ function WatchlistRow({ entry, first, last, onMove, onRemove }: RowProps) {
 
 export function WatchToggle({ symbol }: { symbol: string }) {
   const { entries, add, remove } = useWatchlist();
+  const [reason, setReason] = useState<string>();
   const watched = entries?.some((entry) => entry.symbol === symbol) ?? false;
   return (
-    <button
-      className="action"
-      aria-pressed={watched}
-      disabled={entries === null}
-      onClick={() => (watched ? remove(symbol) : add(symbol))}
-    >
-      {entries === null ? "Watchlist…" : watched ? "On watchlist — remove" : "Add to watchlist"}
-    </button>
+    <>
+      <button
+        className="action"
+        aria-pressed={watched}
+        disabled={entries === null}
+        onClick={() => setReason(watched ? remove(symbol) : add(symbol))}
+      >
+        {entries === null ? "Watchlist…" : watched ? "On watchlist — remove" : "Add to watchlist"}
+      </button>
+      {reason && <span className="watch-notice" role="alert">{reason}</span>}
+    </>
   );
 }
 
+const NAMES_KEY = "meridian.watchlist.names.v1";
+
 export function Watchlist({ manage = true }: { manage?: boolean }) {
   const { entries, add, remove, move, replace } = useWatchlist();
+  const { rows, retrySymbol } = useWatchlistData(entries?.map((entry) => entry.symbol) ?? []);
+  // Last known company names, so a cold offline start still names the
+  // rows. A cache, not user data: losing it loses nothing but the name.
+  const storedNamesJson = useSyncExternalStore(
+    () => () => {},
+    () => localStorage.getItem(NAMES_KEY) ?? "{}",
+    () => "{}",
+  );
+  const knownNames = useMemo(() => {
+    let stored: Record<string, string> = {};
+    try {
+      const parsed: unknown = JSON.parse(storedNamesJson);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        stored = Object.fromEntries(
+          Object.entries(parsed).filter(([, name]) => typeof name === "string"),
+        ) as Record<string, string>;
+      }
+    } catch { /* names are a cache */ }
+    const learned = Object.fromEntries(
+      Object.entries(rows).flatMap(([symbol, row]) => {
+        const name =
+          (row.quote && "data" in row.quote ? row.quote.data.name : undefined) ??
+          (row.history && "data" in row.history ? row.history.data.name : undefined);
+        return name ? [[symbol, name] as const] : [];
+      }),
+    );
+    return { ...stored, ...learned };
+  }, [storedNamesJson, rows]);
+  useEffect(() => {
+    try {
+      if (JSON.stringify(knownNames) !== storedNamesJson) {
+        localStorage.setItem(NAMES_KEY, JSON.stringify(knownNames));
+      }
+    } catch { /* cache */ }
+  }, [knownNames, storedNamesJson]);
   const [input, setInput] = useState("");
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
@@ -192,7 +241,15 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
 
   function exportFile() {
     if (!entries) return;
-    const blob = new Blob([serializeWatchlist(entries, new Date().toISOString())], {
+    let text: string;
+    try {
+      text = serializeWatchlist(entries, new Date().toISOString());
+    } catch (caught) {
+      setNotice(undefined);
+      setError(caught instanceof Error ? caught.message : "Export failed.");
+      return;
+    }
+    const blob = new Blob([text], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -212,7 +269,12 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
       setError(`Import failed, watchlist unchanged. ${result.reason}`);
       return;
     }
-    replace(result.entries);
+    const reason = replace(result.entries);
+    if (reason) {
+      setNotice(undefined);
+      setError(`Import failed, watchlist unchanged. ${reason}`);
+      return;
+    }
     setConfirmClear(false);
     report(
       `Imported ${result.entries.length} ${result.entries.length === 1 ? "symbol" : "symbols"}; the previous list was replaced.`,
@@ -261,9 +323,14 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
               <button
                 className="action"
                 onClick={() => {
-                  replace([]);
+                  const reason = replace([]);
                   setConfirmClear(false);
-                  report("Watchlist cleared.");
+                  if (reason) {
+                    setNotice(undefined);
+                    setError(reason);
+                  } else {
+                    report("Watchlist cleared.");
+                  }
                   addInput.current?.focus();
                 }}
               >
@@ -311,22 +378,36 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
                 <WatchlistRow
                   key={entry.symbol}
                   entry={entry}
+                  data={rows[entry.symbol]}
+                  knownName={knownNames[entry.symbol]}
                   first={index === 0}
                   last={index === list.length - 1}
+                  onRetry={retrySymbol}
                   onMove={(symbol, delta) => {
-                    move(symbol, delta);
-                    report(`${symbol} moved ${delta < 0 ? "up" : "down"}.`);
+                    const reason = move(symbol, delta);
+                    if (reason) {
+                      setNotice(undefined);
+                      setError(reason);
+                    } else {
+                      report(`${symbol} moved ${delta < 0 ? "up" : "down"}.`);
+                    }
                   }}
                   onRemove={(symbol) => {
-                    remove(symbol);
-                    report(`${symbol} removed from the watchlist.`);
-                    addInput.current?.focus();
+                    const reason = remove(symbol);
+                    if (reason) {
+                      setNotice(undefined);
+                      setError(reason);
+                    } else {
+                      report(`${symbol} removed from the watchlist.`);
+                      addInput.current?.focus();
+                    }
                   }}
                 />
               ))}
             </ol>
             <p className="watch-note">
-              Quotes refresh while this panel is visible. Prices are delayed as labelled
+              Quotes refresh in batches while this panel is visible, at most once a
+              minute; sparklines every 15 minutes. Prices are delayed as labelled
               per row; the list itself never leaves this browser.
             </p>
           </>

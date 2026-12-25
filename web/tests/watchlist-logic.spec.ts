@@ -34,10 +34,10 @@ test("import accepts a bare symbol list and dedupes keeping first order", () => 
 test("a bad import file is rejected whole, with a reason", () => {
   for (const [text, reason] of [
     ["not json", /not valid JSON/],
-    [JSON.stringify({ version: 2, entries }), /version 1/],
-    [JSON.stringify({ version: 1 }), /no entries/],
+    [JSON.stringify({ version: 2, exportedAt: "2026-12-25T12:00:00.000Z", entries }), /version 1/],
+    [JSON.stringify({ version: 1, exportedAt: "2026-12-25T12:00:00.000Z" }), /no entries/],
     [JSON.stringify(["AAPL", "not a ticker!"]), /not a valid ticker/],
-    [JSON.stringify({ version: 1, entries: [{ symbol: "AAPL" }] }), /missing a valid symbol or date/],
+    [JSON.stringify({ version: 1, exportedAt: "2026-12-25T12:00:00.000Z", entries: [{ symbol: "AAPL" }] }), /missing a valid symbol or date/],
     [JSON.stringify(Array.from({ length: WATCHLIST_MAX + 1 }, (_, i) => `T${i}`)), /at most/],
   ] as const) {
     const parsed = parseWatchlistFile(text);
@@ -68,4 +68,39 @@ test("stored values survive corruption as an empty or cleaned list", () => {
   expect(parseStored(JSON.stringify({ nope: true }))).toEqual([]);
   expect(parseStored(JSON.stringify([...entries, entries[0], { symbol: "bad symbol", addedAt: "x" }])))
     .toEqual(entries);
+});
+
+test("import validation is strict and browser-independent", () => {
+  const exportedAt = "2026-12-25T12:00:00.000Z";
+  const file = (value: unknown) => JSON.stringify(value);
+  for (const [text, reason] of [
+    // 31 April does not exist, whatever Date.parse in this browser says.
+    [file({ version: 1, exportedAt, entries: [{ symbol: "AAPL", addedAt: "2026-04-31T00:00:00.000Z" }] }), /valid symbol or date/],
+    [file({ version: 1, exportedAt: "2026-04-31T00:00:00.000Z", entries }), /exportedAt/],
+    [file({ version: 1, entries }), /exportedAt/],
+    [file({ version: 1, exportedAt: "yesterday", entries }), /exportedAt/],
+    // Unknown fields are rejected, not carried through a roundtrip: a
+    // future format must bump the version instead of smuggling fields.
+    [file({ version: 1, exportedAt, entries: [{ ...entries[0], note: "hi" }] }), /unknown field/],
+    [file({ version: 1, exportedAt, entries, note: "hi" }), /unknown field/],
+    // The export shape holds entry objects; the bare list holds strings.
+    [file({ version: 1, exportedAt, entries: ["AAPL"] }), /valid symbol or date/],
+    [file([{ symbol: "AAPL", addedAt: exportedAt }]), /valid ticker/],
+    [file({ version: "1", exportedAt, entries }), /version 1/],
+    [file({ version: 1, exportedAt, entries: [{ symbol: "aapl", addedAt: exportedAt }] }), /valid symbol or date/],
+  ] as const) {
+    const parsed = parseWatchlistFile(text);
+    expect(parsed.ok, text).toBe(false);
+    if (!parsed.ok) expect(parsed.reason).toMatch(reason);
+  }
+});
+
+test("the cap is enforced by rejection, never by silent truncation", () => {
+  const over = Array.from({ length: WATCHLIST_MAX + 1 }, (_, i) => ({
+    symbol: `T${i}`, addedAt: "2026-12-25T00:00:00.000Z",
+  }));
+  // A stored list over the cap is corruption, read as unreadable.
+  expect(parseStored(JSON.stringify(over))).toEqual([]);
+  // Exporting over the cap fails loudly instead of dropping the tail.
+  expect(() => serializeWatchlist(over, "2026-12-25T12:00:00.000Z")).toThrow(/at most/);
 });

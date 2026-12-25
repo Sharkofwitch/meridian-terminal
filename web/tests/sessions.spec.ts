@@ -92,6 +92,28 @@ test("the 24h band is drawn on the viewer's day, Tokyo in two segments", () => {
   expect(dayFraction(new Date("2026-01-05T14:45:00Z"), "UTC")).toBeCloseTo(14.75 / 24);
 });
 
+test("the ruler is civil time: DST transition days keep the tick scale", () => {
+  // Berlin springs forward Sun 29 Mar 2026 and falls back Sun 25 Oct 2026.
+  // Noon on the civil ruler is 50% on both days, not 11/23 or 13/25.
+  expect(dayFraction(new Date("2026-03-29T10:00:00Z"), "Europe/Berlin")).toBeCloseTo(0.5);
+  expect(dayFraction(new Date("2026-10-25T11:00:00Z"), "Europe/Berlin")).toBeCloseTo(0.5);
+  // Frankfurt 09:00-17:30 sits on the 09 and 17:30 ticks the day after
+  // each transition, exactly as on a normal day.
+  for (const monday of ["2026-03-30T10:00:00Z", "2026-10-26T11:00:00Z"]) {
+    const frankfurt = byId(monday).frankfurt.band;
+    expect(frankfurt).toHaveLength(1);
+    expect(frankfurt[0].left).toBeCloseTo(9 / 24);
+    expect(frankfurt[0].width).toBeCloseTo(8.5 / 24);
+  }
+  // On New York's spring-forward Sunday (8 Mar 2026) Tokyo's Monday
+  // 09:00 JST open is 20:00 civil time in New York: left 20/24, not the
+  // elapsed 19/23 an elapsed-fraction ruler would draw.
+  const tokyo = byId("2026-03-08T17:00:00Z", "America/New_York").tokyo.band;
+  expect(tokyo).toHaveLength(2); // morning, then afternoon clipped at midnight
+  expect(tokyo[0].left).toBeCloseTo(20 / 24);
+  expect(tokyo[0].width).toBeCloseTo(2.5 / 24);
+});
+
 test("wall-clock conversion honours the transition days themselves", () => {
   // Berlin springs forward 29 Mar 2026; 09:00 that day is CEST (UTC+2).
   expect(zonedToUtc(2026, 3, 29, 9, 0, "Europe/Berlin")).toEqual(new Date("2026-03-29T07:00:00Z"));

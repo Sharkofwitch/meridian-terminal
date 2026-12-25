@@ -54,7 +54,7 @@ test("company lookup, price, chart keyboard and indicator controls", async ({ pa
   await page.route("**/api/quote/TEST*", route => route.fulfill({ json: quote }));
   await page.route("**/api/bars/TEST?*", route => route.fulfill({ json: history }));
   await page.goto("/");
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   await page.keyboard.press("/");
   const field = page.getByRole("combobox");
   await field.fill(data.name);
@@ -147,7 +147,7 @@ test("company name submitted before suggestions arrive resolves punctuation", as
   await page.route("**/api/quote/TEST*", route => route.fulfill({ json: quote }));
   await page.route("**/api/bars/TEST?*", route => route.fulfill({ json: history }));
   await page.goto("/");
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   await enter(page, "Test Instrument Inc");
   await expect(page.getByRole("region", { name: "Quote" })).toContainText("12.00");
   await expect(page).toHaveURL(/cmd=TEST$/);
@@ -196,7 +196,7 @@ test("live security path", async ({ page, isMobile }, info) => {
   const errors: Error[] = [];
   page.on("pageerror", error => errors.push(error));
   await page.goto("/");
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   await page.keyboard.press("Control+k");
   const field = page.getByRole("combobox");
   await field.fill("Apple");

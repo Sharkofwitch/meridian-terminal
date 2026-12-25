@@ -44,7 +44,8 @@ ticker in the panel or with **Add to watchlist** on a security page,
 reorder with the ↑/↓ buttons, remove with ×; every control is reachable
 by Tab. Each row shows the delayed price, day change and a one-month
 sparkline from real daily closes, with source and timestamp per row,
-and refreshes while the panel is visible. A stale row mutes and says
+and refreshes in batches while the panel is visible (quotes at
+most once a minute, sparklines every 15 minutes). A stale row mutes and says
 since when; a dead source errors in its row only. **Export JSON**
 downloads `meridian-watchlist.json`; **Import JSON** validates the
 whole file before replacing the list, so a bad file changes nothing.
@@ -131,18 +132,6 @@ and indicators. With a contact configured, the script also resolves
 Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
 exercises the histories and formulas for the three example issuers and
 the coverage state for `SAP.DE`. Screenshots go to `web/test-results/`.
-
-## Hosting (prepared, not deployed)
-
-Local-first is the product; nothing here is deployed. The web app is
-ready for Vercel when the API is reachable over HTTPS: import this
-repository, set **Root Directory** to `web/`, keep the Next.js preset
-defaults, and set one server-only environment variable, `API_URL`, to
-the data service's HTTPS address (template: `web/.env.example`).
-Provider keys stay in the API's own `.env` on the machine that runs it
-— never in Vercel. Until then a deployment would only show the designed
-"cannot reach the data service" states. Details:
-[docs/architecture.md](docs/architecture.md#deployment-notes).
 
 ## Architecture in one paragraph
 

@@ -37,19 +37,47 @@ function history(symbol: string, base: number): Schema["MarketResponse_History_"
   };
 }
 
+const failure = (symbol: string) => ({
+  ...stamp, error: { code: "not_found", message: `No prices found for ${symbol}.` },
+});
+const batch = <T,>(items: T[]) => ({ data: items, source: "Meridian API", asOf, stale: false });
+const batchSymbols = (url: string) =>
+  new URL(url).searchParams.get("symbols")!.split(",");
+
 async function mockMarket(page: Page, prices: Record<string, number>) {
+  // Watchlist rows read through the batch endpoints.
+  await page.route(/\/api\/quotes\?/, (route) =>
+    route.fulfill({
+      json: batch(batchSymbols(route.request().url()).map((symbol) =>
+        symbol in prices ? quote(symbol, prices[symbol]) : failure(symbol))),
+    }));
+  await page.route(/\/api\/bars\?/, (route) =>
+    route.fulfill({
+      json: batch(batchSymbols(route.request().url()).map((symbol) =>
+        symbol in prices ? history(symbol, prices[symbol]) : failure(symbol))),
+    }));
+  // The security page still reads per symbol.
   await page.route(/\/api\/quote\/([A-Z.^]+)/, (route) => {
     const symbol = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1)!);
     return symbol in prices
       ? route.fulfill({ json: quote(symbol, prices[symbol]) })
-      : route.fulfill({ status: 404, json: { ...stamp, error: { code: "not_found", message: `No prices found for ${symbol}.` } } });
+      : route.fulfill({ status: 404, json: failure(symbol) });
   });
   await page.route(/\/api\/bars\/([A-Z.^]+)/, (route) => {
     const symbol = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1)!);
     return symbol in prices
       ? route.fulfill({ json: history(symbol, prices[symbol]) })
-      : route.fulfill({ status: 404, json: { ...stamp, error: { code: "not_found", message: `No prices found for ${symbol}.` } } });
+      : route.fulfill({ status: 404, json: failure(symbol) });
   });
+}
+
+async function seedWatchlist(page: Page, symbols: string[], names?: Record<string, string>) {
+  await page.addInitScript(([list, nameCache]) => {
+    localStorage.setItem("meridian.watchlist.v1", JSON.stringify(
+      (list as string[]).map((symbol) => ({ symbol, addedAt: "2026-12-20T10:00:00.000Z" })),
+    ));
+    if (nameCache) localStorage.setItem("meridian.watchlist.names.v1", JSON.stringify(nameCache));
+  }, [symbols, names ?? null] as const);
 }
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -64,7 +92,7 @@ const rowSymbols = (page: Page) =>
 test("watchlist: add, reorder, reload, export, wipe, import, remove — by keyboard", async ({ page }, info) => {
   await mockMarket(page, { AAPL: 200, MSFT: 400, "SAP.DE": 180 });
   await page.goto("/");
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("w");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
@@ -162,22 +190,20 @@ test("watchlist: add, reorder, reload, export, wipe, import, remove — by keybo
 
 test("stale rows mute with a reason; a dead source errors per row and recovers", async ({ page }, info) => {
   let recover = false;
-  await page.route("**/api/quote/STALE*", (route) => route.fulfill({
-    json: {
-      ...quote("STALE", 50), stale: true, refreshing: false,
-      expiresAt: asOf, reason: "Source offline.",
-    },
+  const down = {
+    ...stamp,
+    error: { code: "service_unavailable", message: "Cannot reach the data service." },
+  };
+  await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      symbol === "STALE"
+        ? { ...quote("STALE", 50), stale: true, refreshing: false, expiresAt: asOf, reason: "Source offline." }
+        : recover ? quote("DOWN", 75) : down)),
   }));
-  await page.route("**/api/bars/STALE*", (route) => route.fulfill({ json: history("STALE", 50) }));
-  await page.route("**/api/quote/DOWN*", (route) => recover
-    ? route.fulfill({ json: quote("DOWN", 75) })
-    : route.fulfill({
-        status: 503,
-        json: { ...stamp, error: { code: "service_unavailable", message: "Cannot reach the data service." } },
-      }));
-  await page.route("**/api/bars/DOWN*", (route) => recover
-    ? route.fulfill({ json: history("DOWN", 75) })
-    : route.abort());
+  await page.route(/\/api\/bars\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      symbol === "STALE" ? history("STALE", 50) : recover ? history("DOWN", 75) : down)),
+  }));
   await page.goto("/?cmd=WATCH");
   const add = page.getByLabel("Add ticker");
   for (const symbol of ["STALE", "DOWN"]) {
@@ -202,17 +228,17 @@ test("stale rows mute with a reason; a dead source errors per row and recovers",
 
 test("quote ok but history down: reason and retry in the row, then it recovers itself", async ({ page }) => {
   let recover = false;
-  await page.route("**/api/quote/NOBARS*", (route) => route.fulfill({ json: quote("NOBARS", 60) }));
-  await page.route("**/api/bars/NOBARS*", (route) => recover
-    ? route.fulfill({ json: history("NOBARS", 60) })
-    : route.fulfill({
-        status: 503,
-        json: { ...stamp, error: { code: "service_unavailable", message: "History source offline." } },
-      }));
-  await page.route("**/api/quote/NOHIST*", (route) => route.fulfill({ json: quote("NOHIST", 30) }));
-  await page.route("**/api/bars/NOHIST*", (route) => route.fulfill({
-    status: 404,
-    json: { ...stamp, error: { code: "not_found", message: "No history found for NOHIST." } },
+  await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      quote(symbol, symbol === "NOBARS" ? 60 : 30))),
+  }));
+  await page.route(/\/api\/bars\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      symbol === "NOHIST"
+        ? { ...stamp, error: { code: "not_found", message: "No history found for NOHIST." } }
+        : recover
+          ? history("NOBARS", 60)
+          : { ...stamp, error: { code: "service_unavailable", message: "History source offline." } })),
   }));
   await page.clock.install({ time: new Date("2026-01-05T14:45:00Z") });
   await page.goto("/?cmd=WATCH");
@@ -333,4 +359,134 @@ test("a security can join and leave the watchlist from its own page", async ({ p
   await page.keyboard.press("g");
   await page.keyboard.press("w");
   await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+});
+
+test("850px and 320px: controls clickable, nothing overlaps or squeezes", async ({ page }) => {
+  await seedWatchlist(page, ["AAPL", "MSFT"]);
+  await mockMarket(page, { AAPL: 200, MSFT: 400 });
+  await page.setViewportSize({ width: 850, height: 900 });
+  await page.goto("/");
+  const remove = page.getByRole("button", { name: "Remove AAPL from watchlist" });
+  await expect(remove).toBeVisible();
+  await expect(page.locator(".watch-row").first()).toContainText("200.00");
+  // The remove button is the topmost element at its centre, not the
+  // Functions panel drawn over it.
+  expect(await remove.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit === button || button.contains(hit);
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Figures are tabular in the rendered page, not just in the stylesheet.
+  expect(await page.evaluate(() => [
+    getComputedStyle(document.body).fontVariantNumeric,
+    getComputedStyle(document.querySelector(".watch-price strong")!).fontVariantNumeric,
+  ])).toEqual(["tabular-nums", "tabular-nums"]);
+
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.reload();
+    await expect(page.locator(".watch-row").first()).toContainText("200.00");
+    await expect(page.locator(".watch-row .sparkline").first()).toBeVisible();
+    await expect(page.locator(".session-place").first()).toBeVisible();
+    const geometry = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const rect = document.querySelector(selector)!.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom };
+      };
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        spark: box(".watch-row .sparkline"),
+        price: box(".watch-row .watch-price"),
+        place: box(".session-place"),
+        symbol: box(".watch-row .watch-symbol"),
+      };
+    });
+    expect(geometry.scrollWidth, `${width}px scroll`).toBeLessThanOrEqual(width);
+    // Sparkline and price share no area.
+    const overlapX = Math.min(geometry.spark.right, geometry.price.right) -
+      Math.max(geometry.spark.x, geometry.price.x);
+    const overlapY = Math.min(geometry.spark.bottom, geometry.price.bottom) -
+      Math.max(geometry.spark.y, geometry.price.y);
+    expect(overlapX <= 0 || overlapY <= 0, `${width}px spark/price overlap`).toBe(true);
+    // The city name is a line, not a column of single characters.
+    expect(geometry.place.width, `${width}px session place width`).toBeGreaterThan(120);
+    expect(geometry.place.height, `${width}px session place height`).toBeLessThan(90);
+    expect(geometry.symbol.width, `${width}px symbol width`).toBeGreaterThan(100);
+  }
+});
+
+test("a full or blocked storage reports failure and changes nothing", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "meridian.watchlist.v1") {
+        throw new DOMException("quota", "QuotaExceededError");
+      }
+      return original.call(this, key, value);
+    };
+  });
+  await mockMarket(page, { AAPL: 200 });
+  await page.goto("/?cmd=WATCH");
+  const add = page.getByLabel("Add ticker");
+  await add.fill("AAPL");
+  await add.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+});
+
+test("add-to-watchlist at the cap explains itself on the security page", async ({ page }) => {
+  await seedWatchlist(page, Array.from({ length: 50 }, (_, i) => `T${i}`));
+  await mockMarket(page, { AAPL: 200 });
+  await page.route("**/api/fundamentals/AAPL*", (route) => route.fulfill({
+    status: 404, json: { ...stamp, error: { code: "not_found", message: "No EDGAR coverage." } },
+  }));
+  await page.goto("/?cmd=AAPL");
+  await page.getByRole("button", { name: "Add to watchlist" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "at most 50" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to watchlist" }))
+    .toHaveAttribute("aria-pressed", "false");
+});
+
+test("50 symbols refresh in batches, never a request per row", async ({ page }) => {
+  const symbols = Array.from({ length: 50 }, (_, i) => `T${i}`);
+  await seedWatchlist(page, symbols);
+  const counts = { quotes: 0, bars: 0, single: 0 };
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/quotes") counts.quotes++;
+    else if (url.pathname === "/api/bars") counts.bars++;
+    else if (/^\/api\/(quote|bars)\//.test(url.pathname)) counts.single++;
+  });
+  await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) => quote(symbol, 100))),
+  }));
+  await page.route(/\/api\/bars\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) => history(symbol, 100))),
+  }));
+  await page.clock.install({ time: new Date("2026-01-05T14:45:00Z") });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row")).toHaveCount(50);
+  await expect(page.locator(".watch-row .sparkline")).toHaveCount(50);
+  expect(counts).toEqual({ quotes: 5, bars: 5, single: 0 });
+  // A minute later quotes poll once more in five batches; bars wait.
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => counts.quotes).toBe(10);
+  expect(counts.bars).toBe(5);
+  expect(counts.single).toBe(0);
+});
+
+test("cold offline: one wording, one retry, the known name stays", async ({ page }) => {
+  await seedWatchlist(page, ["AAPL"], { AAPL: "Apple Inc." });
+  await page.route(/\/api\/(quotes|bars)\?/, (route) => route.abort());
+  await page.goto("/?cmd=WATCH");
+  const row = page.locator(".watch-row", { hasText: "AAPL" });
+  await expect(row).toContainText("Apple Inc.");
+  await expect(row).toContainText("Cannot reach the data service.");
+  const text = await row.innerText();
+  expect(text.split("Cannot reach the data service.").length - 1).toBe(1);
+  expect(text).not.toContain("History unavailable");
+  await expect(row.getByRole("button", { name: "Retry" })).toHaveCount(1);
 });

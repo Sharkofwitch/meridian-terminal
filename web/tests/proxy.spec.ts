@@ -4,6 +4,7 @@ import { GET } from "../app/api/[...path]/route";
 test("the proxy contacts the API only for documented paths", async () => {
   const allowed = [
     "/health", "/quote/BRK-B", "/quotes?symbols=AAPL,MSFT", "/search?q=a%20b",
+    "/bars?symbols=AAPL,MSFT&range=1m",
     "/bars/%5EGSPC?range=1y", "/quote/EURUSD%3DX", "/fundamentals/aapl?wait=true",
   ];
   const rejected = [

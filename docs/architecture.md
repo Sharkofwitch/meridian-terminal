@@ -158,17 +158,24 @@ No key, no crash: a missing FRED key disables macro panels with a clear
   known symbol/series and reports — run before every PR that touches
   providers, output pasted into the PR.
 
-## Watchlist and sessions (slice 3, web-only)
+## Watchlist and sessions (slice 3)
 
 The watchlist is browser state, not API state: entries
 `{ symbol, addedAt }` in local storage under `meridian.watchlist.v1`,
 capped at 50, synced across tabs via the storage event, exported and
 imported as a versioned JSON file (`{ version: 1, exportedAt, entries }`).
 Import validates the whole file before replacing the list; a bad file
-changes nothing. Rows reuse the existing per-symbol quote and bars
-endpoints through the same refresh-while-visible hook as the security
-page, so staleness, retry and delay labelling behave identically.
-Sparklines are one-month daily closes from `/bars/{symbol}?range=1m`.
+changes nothing, and unknown fields reject it outright (a future format
+bumps the version). A mutation is applied only once it is persisted, so
+a full or blocked storage reports the failure instead of a success a
+reload would undo. Rows read through the batch endpoints
+(`GET /quotes?symbols=…`, `GET /bars?symbols=…&range=1m`, at most ten
+symbols per request, entries in request order with per-symbol failures
+as entries): at the 50-symbol cap a cycle is five quote requests a
+minute plus five bars requests a quarter-hour, inside the polling
+budget in `data-sources.md`. Sparklines are one-month daily closes.
+Last known company names are cached beside the list so a cold offline
+start still names its rows.
 
 The session strip is a pure function of an instant
 (`web/lib/sessions.ts`): regular Monday–Friday hours per exchange in
@@ -188,15 +195,3 @@ watchlist/portfolio data stays in the browser's local storage or the local
 SQLite, never in a third-party cloud by default. Public multi-user hosting
 is explicitly out of scope (data licensing, see README honest limits).
 
-Vercel is prepared, not deployed (slice 3): create the project from this
-repository with **Root Directory `web/`**, framework preset Next.js
-(build `pnpm build`, install `pnpm install --frozen-lockfile` are the
-defaults once the root is set), and one server-only environment variable,
-`API_URL`, pointing at the HTTPS address of the data service (see
-`web/.env.example`). `API_URL` is read only by the `/api` proxy route on
-the server; it is never exposed to the browser, and no other variable is
-needed. Until the API is reachable over HTTPS a Vercel deployment would
-only render the designed "cannot reach the data service" states, which
-is why no deployment exists yet. Provider keys (`SEC_USER_AGENT`,
-`FRED_API_KEY`, `STOOQ_API_KEY`) belong to the API's own `.env` on the
-machine that runs it, never to Vercel.

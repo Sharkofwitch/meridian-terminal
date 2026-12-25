@@ -9,10 +9,17 @@ import {
   type WatchlistEntry,
 } from "./watchlist";
 
+const STORAGE_REASON =
+  "Could not save to this browser's storage (full or blocked), so the watchlist was not changed.";
+
 /**
  * Watchlist state backed by localStorage. `null` until the stored list
  * has been read, so first paint never claims an empty watchlist.
  * Other tabs stay in sync through the storage event.
+ *
+ * A mutation is applied only once it is persisted: if the write fails
+ * (quota, blocked storage) the list stays as it was and the caller
+ * gets the reason, instead of a success that a reload would undo.
  */
 export function useWatchlist() {
   const [entries, setEntries] = useState<WatchlistEntry[] | null>(null);
@@ -37,28 +44,29 @@ export function useWatchlist() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const save = useCallback((next: WatchlistEntry[]) => {
-    current.current = next;
-    setEntries(next);
+  const save = useCallback((next: WatchlistEntry[]): string | undefined => {
     try {
       localStorage.setItem(WATCHLIST_KEY, JSON.stringify(next));
     } catch {
-      // Storage full or blocked: the list still works for this session.
+      return STORAGE_REASON;
     }
+    current.current = next;
+    setEntries(next);
+    return undefined;
   }, []);
 
   const add = useCallback(
     (input: string) => {
       const result = addEntry(current.current, input, new Date().toISOString());
-      if (!result.reason) save(result.entries);
-      return result.reason;
+      return result.reason ?? save(result.entries);
     },
     [save],
   );
 
   const remove = useCallback(
-    (symbol: string) => save((entries ?? []).filter((entry) => entry.symbol !== symbol)),
-    [entries, save],
+    (symbol: string) =>
+      save(current.current.filter((entry) => entry.symbol !== symbol)),
+    [save],
   );
 
   const move = useCallback(

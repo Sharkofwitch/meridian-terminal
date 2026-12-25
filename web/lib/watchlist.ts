@@ -18,25 +18,59 @@ export type WatchlistFile = {
 export const WATCHLIST_KEY = "meridian.watchlist.v1";
 export const WATCHLIST_MAX = 50;
 
-function isEntry(value: unknown): value is WatchlistEntry {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Record<string, unknown>;
+/**
+ * A real calendar instant in ISO form. Date.parse alone is not a
+ * validator: engines disagree on impossible dates such as 2026-04-31,
+ * so the components are checked against the calendar directly.
+ */
+export function isInstant(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
+  if (hour > 23 || minute > 59 || second > 60) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
   return (
-    typeof entry.symbol === "string" &&
-    normalizeSymbol(entry.symbol) === entry.symbol &&
-    typeof entry.addedAt === "string" &&
-    !Number.isNaN(Date.parse(entry.addedAt))
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    !Number.isNaN(Date.parse(value))
   );
 }
 
-/** Dedupe by symbol, keep first occurrence and its order. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Exact-shape entry: unknown fields reject the file (see parse below). */
+function entryProblem(value: unknown): string | undefined {
+  if (!isRecord(value)) return "An entry is missing a valid symbol or date.";
+  if (Object.keys(value).some((key) => key !== "symbol" && key !== "addedAt")) {
+    return "An entry carries an unknown field; expected only symbol and addedAt.";
+  }
+  if (
+    typeof value.symbol !== "string" ||
+    normalizeSymbol(value.symbol) !== value.symbol ||
+    !isInstant(value.addedAt)
+  ) {
+    return "An entry is missing a valid symbol or date.";
+  }
+  return undefined;
+}
+
+function isEntry(value: unknown): value is WatchlistEntry {
+  return entryProblem(value) === undefined;
+}
+
+/** Dedupe by symbol, keep first occurrence and its order. No truncation:
+ * the cap is enforced by rejection at every boundary, never by dropping. */
 export function cleanEntries(entries: WatchlistEntry[]): WatchlistEntry[] {
   const seen = new Set<string>();
   return entries.filter((entry) => {
     if (seen.has(entry.symbol)) return false;
     seen.add(entry.symbol);
     return true;
-  }).slice(0, WATCHLIST_MAX);
+  });
 }
 
 /** Parse the stored value; anything unreadable reads as an empty list. */
@@ -45,14 +79,21 @@ export function parseStored(raw: string | null): WatchlistEntry[] {
   try {
     const value: unknown = JSON.parse(raw);
     if (!Array.isArray(value)) return [];
-    return cleanEntries(value.filter(isEntry));
+    const entries = cleanEntries(value.filter(isEntry));
+    // Only this app writes the stored list, capped; over the cap is
+    // corruption, and truncating it would silently lose the tail.
+    return entries.length > WATCHLIST_MAX ? [] : entries;
   } catch {
     return [];
   }
 }
 
 export function serializeWatchlist(entries: WatchlistEntry[], exportedAt: string): string {
-  const file: WatchlistFile = { version: 1, exportedAt, entries: cleanEntries(entries) };
+  const cleaned = cleanEntries(entries);
+  if (cleaned.length > WATCHLIST_MAX) {
+    throw new Error(`A watchlist holds at most ${WATCHLIST_MAX} symbols.`);
+  }
+  const file: WatchlistFile = { version: 1, exportedAt, entries: cleaned };
   return JSON.stringify(file, null, 2) + "\n";
 }
 
@@ -62,7 +103,11 @@ export type ImportResult =
 
 /**
  * Validate an import file as a whole: a bad file changes nothing.
- * Accepts the exported shape, and a bare symbol list for hand-written files.
+ * Two shapes, both strict: the exported file
+ * `{ version: 1, exportedAt, entries: [{ symbol, addedAt }] }` with no
+ * unknown fields anywhere (a future format bumps the version instead of
+ * smuggling fields through a roundtrip), and a bare list of ticker
+ * strings for hand-written files.
  */
 export function parseWatchlistFile(text: string): ImportResult {
   let value: unknown;
@@ -71,32 +116,41 @@ export function parseWatchlistFile(text: string): ImportResult {
   } catch {
     return { ok: false, reason: "That file is not valid JSON." };
   }
-  const raw: unknown = Array.isArray(value)
-    ? value
-    : (value as Record<string, unknown> | null)?.entries;
-  if (!Array.isArray(value) && (value as Record<string, unknown> | null)?.version !== 1) {
+  if (Array.isArray(value)) {
+    if (value.length > WATCHLIST_MAX) {
+      return { ok: false, reason: `A watchlist holds at most ${WATCHLIST_MAX} symbols.` };
+    }
+    const now = new Date().toISOString();
+    const entries: WatchlistEntry[] = [];
+    for (const item of value) {
+      const symbol = typeof item === "string" ? normalizeSymbol(item) : null;
+      if (!symbol) {
+        return { ok: false, reason: `"${String(item)}" is not a valid ticker.` };
+      }
+      entries.push({ symbol, addedAt: now });
+    }
+    return { ok: true, entries: cleanEntries(entries) };
+  }
+  if (!isRecord(value) || value.version !== 1) {
     return { ok: false, reason: "Expected a Meridian watchlist export (version 1)." };
   }
-  if (!Array.isArray(raw)) {
+  if (Object.keys(value).some((key) => !["version", "exportedAt", "entries"].includes(key))) {
+    return { ok: false, reason: "The file carries an unknown field; expected only version, exportedAt and entries." };
+  }
+  if (!isInstant(value.exportedAt)) {
+    return { ok: false, reason: "The file has no valid exportedAt timestamp." };
+  }
+  if (!Array.isArray(value.entries)) {
     return { ok: false, reason: "The file has no entries list." };
   }
-  if (raw.length > WATCHLIST_MAX) {
+  if (value.entries.length > WATCHLIST_MAX) {
     return { ok: false, reason: `A watchlist holds at most ${WATCHLIST_MAX} symbols.` };
   }
-  const now = new Date().toISOString();
-  const entries: WatchlistEntry[] = [];
-  for (const item of raw) {
-    if (typeof item === "string") {
-      const symbol = normalizeSymbol(item);
-      if (!symbol) return { ok: false, reason: `"${item}" is not a valid ticker.` };
-      entries.push({ symbol, addedAt: now });
-    } else if (isEntry(item)) {
-      entries.push(item);
-    } else {
-      return { ok: false, reason: "An entry is missing a valid symbol or date." };
-    }
+  for (const item of value.entries) {
+    const problem = entryProblem(item);
+    if (problem) return { ok: false, reason: problem };
   }
-  return { ok: true, entries: cleanEntries(entries) };
+  return { ok: true, entries: cleanEntries(value.entries as WatchlistEntry[]) };
 }
 
 export function addEntry(

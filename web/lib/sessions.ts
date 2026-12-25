@@ -186,13 +186,25 @@ const pad = (value: number) => String(value).padStart(2, "0");
  * Session states for `now`, with each exchange's windows drawn on the
  * viewer's local day (`viewerTimeZone`, defaults to the runtime zone).
  */
+/**
+ * Civil minutes of an instant on the viewer's ruler: the viewer's
+ * calendar date relative to `today`, times 1440, plus wall-clock time.
+ * The ruler is civil time (ticks at 00/06/12/18/24), so geometry must
+ * be civil too — an elapsed fraction would put noon at 11/23 or 13/25
+ * on DST transition days and drift every band off its tick. The
+ * repeated autumn hour maps onto itself, as it does on a wall clock.
+ */
+function civilMinutes(instant: Date, viewer: string, today: ZonedParts): number {
+  const parts = zonedParts(instant, viewer);
+  const days =
+    (Date.UTC(parts.year, parts.month - 1, parts.day) -
+      Date.UTC(today.year, today.month - 1, today.day)) / 86_400_000;
+  return days * 1440 + parts.hour * 60 + parts.minute + parts.second / 60;
+}
+
 export function sessionStates(now: Date, viewerTimeZone?: string): SessionState[] {
   const viewer = viewerTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = zonedParts(now, viewer);
-  const tomorrow = shiftDate(today.year, today.month, today.day, 1);
-  const dayStart = zonedToUtc(today.year, today.month, today.day, 0, 0, viewer).getTime();
-  const dayEnd = zonedToUtc(tomorrow.year, tomorrow.month, tomorrow.day, 0, 0, viewer).getTime();
-  const dayLength = dayEnd - dayStart;
 
   return exchanges.map((exchange) => {
     const local = zonedParts(now, exchange.timeZone);
@@ -204,12 +216,12 @@ export function sessionStates(now: Date, viewerTimeZone?: string): SessionState[
       : { at: nextStart!.start, toOpen: true };
     const band: BandSegment[] = [];
     for (const interval of intervals) {
-      const start = Math.max(interval.start.getTime(), dayStart);
-      const end = Math.min(interval.end.getTime(), dayEnd);
+      const start = Math.max(civilMinutes(interval.start, viewer, today), 0);
+      const end = Math.min(civilMinutes(interval.end, viewer, today), 1440);
       if (end <= start) continue;
       band.push({
-        left: (start - dayStart) / dayLength,
-        width: (end - start) / dayLength,
+        left: start / 1440,
+        width: (end - start) / 1440,
         active: interval === active,
       });
     }
@@ -224,12 +236,9 @@ export function sessionStates(now: Date, viewerTimeZone?: string): SessionState[
   });
 }
 
-/** Fraction of the viewer's local day already elapsed, 0..1. */
+/** Now on the viewer's civil ruler, 0..1: noon is 0.5 every day. */
 export function dayFraction(now: Date, viewerTimeZone?: string): number {
   const viewer = viewerTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = zonedParts(now, viewer);
-  const tomorrow = shiftDate(today.year, today.month, today.day, 1);
-  const dayStart = zonedToUtc(today.year, today.month, today.day, 0, 0, viewer).getTime();
-  const dayEnd = zonedToUtc(tomorrow.year, tomorrow.month, tomorrow.day, 0, 0, viewer).getTime();
-  return Math.min(1, Math.max(0, (now.getTime() - dayStart) / (dayEnd - dayStart)));
+  return Math.min(1, Math.max(0, civilMinutes(now, viewer, today) / 1440));
 }
