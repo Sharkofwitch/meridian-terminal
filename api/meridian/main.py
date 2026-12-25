@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
+from starlette.responses import Response
 
 from .fundamentals import Fundamentals
 from .market import Market
@@ -34,6 +35,7 @@ from .providers import SourceError
 from .providers.edgar import Edgar
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
+from .security import EdgeLimiter, authorized, client_address
 
 
 @asynccontextmanager
@@ -43,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     path = directory / "market.sqlite"
     app.state.market = Market(path, Yahoo(directory), Stooq())
     app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
+    app.state.limiter = EdgeLimiter()
     yield
 
 
@@ -59,6 +62,37 @@ def failure(exc: SourceError) -> Failure:
         source=exc.source,
         asOf=datetime.now(UTC),
     )
+
+
+def edge_error(
+    status: int, message: str, retry_after: int | None = None
+) -> JSONResponse:
+    result = failure(SourceError("Meridian API", message, status, retry_after))
+    return JSONResponse(
+        result.model_dump(mode="json", exclude_none=True),
+        status_code=status,
+        headers={"Retry-After": str(retry_after)} if retry_after else None,
+    )
+
+
+@app.middleware("http")
+async def protect(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    if request.url.path != "/health":
+        expected = os.getenv("API_SHARED_SECRET")
+        if not expected:
+            return edge_error(503, "API_SHARED_SECRET is not configured.")
+        if not authorized(request.headers.get("x-meridian-key"), expected):
+            return edge_error(401, "Missing or invalid X-Meridian-Key.")
+        limiter: EdgeLimiter = request.app.state.limiter
+        peer = request.client.host if request.client else None
+        wait = limiter.check(
+            client_address(peer, request.headers.get("cf-connecting-ip"))
+        )
+        if wait:
+            return edge_error(429, "Too many requests. Try again later.", wait)
+    return await call_next(request)
 
 
 @app.exception_handler(SourceError)

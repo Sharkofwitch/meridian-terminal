@@ -1,9 +1,11 @@
 services:
   api:
     build: ./api
+    restart: unless-stopped
     environment:
       STOOQ_API_KEY: ${STOOQ_API_KEY:-}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
     volumes:
       - market-data:/app/data
     ports:
@@ -19,6 +21,7 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       API_URL: http://api:8000
+      API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
     depends_on:
       api:
         condition: service_healthy
@@ -27,6 +30,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   market-data:

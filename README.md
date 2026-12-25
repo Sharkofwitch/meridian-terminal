@@ -16,15 +16,27 @@ With Docker and the Compose plugin, from a clean checkout:
 ```bash
 git clone https://github.com/Sharkofwitch/meridian-terminal
 cd meridian-terminal
+cp .env.example .env
+# Edit .env and set API_SHARED_SECRET (for example: openssl rand -hex 32).
+chmod 600 .env
 docker compose up --build
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000). Quotes and charts work
-without an `.env` file. For **financial statements**, set `SEC_USER_AGENT`
-in a local, gitignored `.env` at the repository root. Use the application
-name followed by a space and your real contact email, in quotes. EDGAR
-requires this identification. Run `docker compose up --build` again after
-changing it. Without a contact the panel explains how to configure one.
+Open [127.0.0.1:3000](http://127.0.0.1:3000). `API_SHARED_SECRET` is
+required: every API route except `/health` requires the matching
+`X-Meridian-Key` header, and the Next.js proxy adds it server-side from its
+environment. The key never reaches the browser. Compose reads the value
+from the gitignored root `.env` and passes it to both the API and the web
+proxy; never commit `.env`.
+
+For **financial statements**, also set `SEC_USER_AGENT` in `.env`. Use the
+application name followed by a space and your real contact email, in
+quotes. EDGAR requires this identification. Run `docker compose up
+--build` again after changing it. Without a contact the panel explains how
+to configure one.
+
+The homelab API deployment behind Cloudflare Tunnel is documented in
+[docs/homelab.md](docs/homelab.md).
 
 `/` or `Ctrl+K` focuses the command bar. Enter `AAPL`, `MSFT`, `SAP.DE`
 or `^GSPC`, or type `Apple` and select a listing with the arrow keys
@@ -74,27 +86,32 @@ Search terms and symbols go to the providers and are cached locally.
 ## Standalone development
 
 Use Node.js 24, pnpm 10 (version in `web/package.json`) and uv. uv installs
-Python 3.12 if needed. From the repository root in separate terminals:
+Python 3.12 if needed. Copy `.env.example` to `.env` and set
+`API_SHARED_SECRET` first. From the repository root in separate terminals:
 
 ```sh
 # API on 127.0.0.1:8000
-uv run --project api --locked uvicorn meridian.main:app --app-dir api --reload --reload-dir api
+uv run --env-file .env --project api --locked uvicorn meridian.main:app --app-dir api --reload --reload-dir api
 ```
 
 ```sh
-# Web on 127.0.0.1:3000
+# Web on 127.0.0.1:3000 (same API_SHARED_SECRET, loaded from root .env)
+set -a; . ./.env; set +a
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev
 ```
 
 `/health` checks the web app. `/api/health` reaches FastAPI through the
-same-origin proxy (`API_URL`, default `http://127.0.0.1:8000`). The schema
-is at [127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
+same-origin proxy (`API_URL`, default `http://127.0.0.1:8000`), which adds
+`X-Meridian-Key` from `API_SHARED_SECRET` server-side. Direct API calls
+need that header; without it every route except `/health` returns `401`.
+The schema at `127.0.0.1:8000/openapi.json` requires the header too:
+`curl -H "X-Meridian-Key: $API_SHARED_SECRET" http://127.0.0.1:8000/openapi.json`.
 Standalone data defaults to `./data/`. To supply `DATA_DIR`,
-`SEC_USER_AGENT` or `STOOQ_API_KEY`, use `.env.example` as a template
-and add `--env-file .env` after `uv run` for the API and live smoke
-commands. Compose passes the provider settings to the API and always
-uses its named volume.
+`SEC_USER_AGENT`, `STOOQ_API_KEY` or `API_SHARED_SECRET`, use
+`.env.example` as a template and `--env-file .env` (API/live smoke) or
+source `.env` (web). Compose passes the provider settings and shared secret
+to the services and always uses its named volume.
 
 ## Checks
 
@@ -153,6 +170,7 @@ latency stay boring. Details and reasoning: [docs/architecture.md](docs/architec
 | [docs/design.md](docs/design.md) | szark.org design language as terminal tokens |
 | [docs/features.md](docs/features.md) | Prioritised feature list with acceptance criteria |
 | [docs/roadmap.md](docs/roadmap.md) | Build order in verifiable units |
+| [docs/homelab.md](docs/homelab.md) | Homelab API: Cloudflare Tunnel, backup, rotation, troubleshooting |
 | [docs/prompt-fuer-gpt.md](docs/prompt-fuer-gpt.md) | Copy-paste prompts for the building model |
 | [docs/model-choice.md](docs/model-choice.md) | Which model / thinking level, and why |
 

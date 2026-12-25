@@ -119,10 +119,27 @@ The browser uses the `/api` prefix. Its proxy allows only `/health`,
 `/quote/{symbol}`, `/quotes`, `/bars/{symbol}`, `/bars`, `/search` and
 `/fundamentals/{symbol}`. It rejects other paths locally with 404,
 including `/openapi.json`; access the schema directly on the data
-service. Market responses add `expiresAt`,
+service with the shared-key header. Market responses add `expiresAt`,
 `refreshing` and an optional `reason`. Errors also carry `asOf` and
 `source`. Batch responses preserve the order of up to ten distinct
 symbols and carry a separate response or failure for each.
+
+Every API route except `/health` requires `X-Meridian-Key` equal to
+`API_SHARED_SECRET` (constant-time comparison in `api/meridian/security.py`).
+Missing or wrong keys receive a designed `401`; an unset secret fails closed
+with `503`. The Next.js route handler adds the header server-side from its
+environment and never exposes the key to the browser or in client response
+headers. `/health` stays open and returns only the status envelope.
+
+After auth, a fixed-window per-IP edge budget of 60 requests per 60 s
+protects the unchanged upstream provider budgets (Yahoo 350 ms, Stooq 1 s,
+EDGAR 200 ms). Excess requests get `429` with `Retry-After` and
+`retryAfter`; rejected `401` requests and `/health` do not consume budget.
+The client address is the validated `CF-Connecting-IP` header when present
+(Cloudflare Tunnel overwrites it at the edge; the API is bound to loopback
+otherwise), falling back to the peer address. Tune the constants in
+`api/meridian/security.py` if needed; see [homelab.md](homelab.md) for the
+deployment runbook.
 
 `/bars` accepts `1d`/`1w` (5-minute bars) and `1m`/`6m`/`1y`/`5y`/`max`
 (daily). `interval` is optional and must agree with the range. For
@@ -139,6 +156,8 @@ the selected interval. Missing history leaves a gap in the line.
 FRED_API_KEY=            # free key, fred.stlouisfed.org
 STOOQ_API_KEY=           # optional, Stooq daily CSV access
 SEC_USER_AGENT=          # "meridian-terminal your@email" — EDGAR requires it
+API_SHARED_SECRET=       # required: openssl rand -hex 32; API + web proxy
+CLOUDFLARE_TUNNEL_TOKEN= # optional: compose --profile tunnel connector
 ALPHA_VANTAGE_KEY=       # optional, stage 2
 DATA_DIR=./data          # SQLite + model cache
 SENTIMENT_MODEL=ProsusAI/finbert   # or "off" on small machines
@@ -195,8 +214,12 @@ says so. No API call is involved; the strip recomputes locally.
 
 ## Deployment notes
 
-Local-first is the product. If hosted: web on Vercel, API on a machine the
-user controls (home server/VPS) behind HTTPS + a shared secret header;
-watchlist/portfolio data stays in the browser's local storage or the local
-SQLite, never in a third-party cloud by default. Public multi-user hosting
-is explicitly out of scope (data licensing, see README honest limits).
+Local-first is the product. The API runs in Docker on the szark-iMac
+homelab behind HTTPS through Cloudflare Tunnel + the shared secret header
+on port `127.0.0.1:8000`, with SQLite on the `market-data` named volume.
+The web frontend stays local for now; a later Vercel frontend uses the same
+`API_URL` + `API_SHARED_SECRET` server-side contract. See
+[homelab.md](homelab.md). Watchlist/portfolio data stays in the browser's
+local storage or the local SQLite, never in a third-party cloud by default.
+Public multi-user hosting is explicitly out of scope (data licensing, see
+README honest limits).

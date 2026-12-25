@@ -40,8 +40,20 @@ jobs:
           pnpm typecheck
       - name: Clean Compose build and smoke
         run: |
+          printf 'API_SHARED_SECRET=%s\n' "$(openssl rand -hex 32)" > .env
           docker compose up --build --wait
+          docker compose ps
           uv run --project api --locked python scripts/smoke.py
+          health=$(curl -sS -o /tmp/health.json -w '%{http_code}' http://127.0.0.1:8000/health)
+          missing=$(curl -sS -o /tmp/missing.json -w '%{http_code}' http://127.0.0.1:8000/openapi.json)
+          wrong=$(curl -sS -o /tmp/wrong.json -w '%{http_code}' -H 'X-Meridian-Key: wrong' http://127.0.0.1:8000/openapi.json)
+          secret=$(sed -n 's/^API_SHARED_SECRET=//p' .env)
+          valid=$(curl -sS -o /tmp/valid.json -w '%{http_code}' -H "X-Meridian-Key: $secret" http://127.0.0.1:8000/openapi.json)
+          printf 'direct API: health=%s missing=%s wrong=%s valid=%s\n' "$health" "$missing" "$wrong" "$valid"
+          test "$health" = 200
+          test "$missing" = 401
+          test "$wrong" = 401
+          test "$valid" = 200
       - name: Desktop and phone browsers
         working-directory: web
         run: |
