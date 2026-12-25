@@ -21,13 +21,14 @@ type Props<T> = {
   actions?: React.ReactNode;
   toolbar?: React.ReactNode;
   delay?: string;
+  detail?: React.ReactNode;
   summary?: boolean;
 } & (
   | { state?: PanelState<T>; children: (data: T) => React.ReactNode }
   | { state?: Extract<PanelState<T>, { status: "empty" | "error" }>; children?: never }
 );
 
-export function Panel<T>({ title, state, children, actions, toolbar, delay, summary }: Props<T>) {
+export function Panel<T>({ title, state, children, actions, toolbar, delay, detail, summary }: Props<T>) {
   const content = state && "data" in state ? children?.(state.data) : null;
   return (
     <section className="panel" aria-label={title} aria-busy={!state} data-status={state?.status}>
@@ -37,6 +38,7 @@ export function Panel<T>({ title, state, children, actions, toolbar, delay, summ
           <div className="panel-meta">
             {delay && <span className="delay">{delay} · </span>}
             <span>{state.source}</span> · <time dateTime={state.asOf}>{stamp(state.asOf)}</time>
+            {detail}
             {state.status === "stale" && (
               <div role="status">
                 Stale since <time dateTime={state.staleSince}>{stamp(state.staleSince)}</time>. {state.reason}

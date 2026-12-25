@@ -14,8 +14,10 @@ from fastapi.responses import JSONResponse
 from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 
+from .fundamentals import Fundamentals
 from .market import Market
 from .models import (
+    CompanyFacts,
     Envelope,
     Failure,
     Health,
@@ -29,6 +31,7 @@ from .models import (
     Symbol,
 )
 from .providers import SourceError
+from .providers.edgar import Edgar
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
 
@@ -37,7 +40,9 @@ from .providers.yahoo import Yahoo
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     directory = Path(os.getenv("DATA_DIR") or "data")
     directory.mkdir(parents=True, exist_ok=True)
-    app.state.market = Market(directory / "market.sqlite", Yahoo(directory), Stooq())
+    path = directory / "market.sqlite"
+    app.state.market = Market(path, Yahoo(directory), Stooq())
+    app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
     yield
 
 
@@ -85,7 +90,7 @@ async def invalid_request(request: Request, _: RequestValidationError) -> JSONRe
 @app.exception_handler(sqlite3.Error)
 async def cache_error(request: Request, _: sqlite3.Error) -> JSONResponse:
     return await http_error(
-        request, HTTPException(503, "Local price cache unavailable.")
+        request, HTTPException(503, "Local data cache unavailable.")
     )
 
 
@@ -159,6 +164,14 @@ async def bars(
     if interval and interval != ("5m" if period in ("1d", "1w") else "1d"):
         raise HTTPException(422, "Use 5m for 1d/1w and 1d for longer ranges.")
     return await service.bars(normalize(symbol), period, wait)
+
+
+@routes.get("/fundamentals/{symbol}")
+async def fundamentals(
+    request: Request, symbol: str, wait: bool = False
+) -> MarketResponse[CompanyFacts]:
+    service: Fundamentals = request.app.state.fundamentals
+    return await service.get(normalize(symbol), wait)
 
 
 @routes.get("/search")

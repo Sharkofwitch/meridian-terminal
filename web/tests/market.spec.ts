@@ -24,6 +24,12 @@ const history: Schema["MarketResponse_History_"] = {
   },
 };
 
+test.beforeEach(async ({ page }) => {
+  await page.route(/\/api\/fundamentals\/(TEST|TSET)$/, route => route.fulfill({
+    status: 404, json: { ...stamp, error: { code: "not_found", message: "No EDGAR coverage." } },
+  }));
+});
+
 async function enter(page: Page, input: string) {
   await page.keyboard.press("/");
   const field = page.getByRole("combobox");

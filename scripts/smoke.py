@@ -1,4 +1,4 @@
-"""Check both services. Opt into one uncached AAPL probe per upstream."""
+"""Check both services. Opt into uncached AAPL probes with --live."""
 
 import argparse
 import json
@@ -23,18 +23,27 @@ for path, source in [("/health", "Meridian web"), ("/api/health", "Meridian API"
         assert datetime.fromisoformat(body["asOf"]).tzinfo
         print(f"{path} {response.status} · {source} · {body['asOf']} · ok")
 
-try:
-    urlopen(base + "/api/bars/AAPL?range=invalid", timeout=8)
-except HTTPError as exc:
-    body = json.load(exc)
-    assert exc.code == 422 and body["error"]["code"] == "unprocessable_entity"
-    print(f"invalid range {exc.code} · {body['source']} · {body['asOf']} · ok")
-else:
-    raise AssertionError("Invalid range accepted")
+for path, status, source in (
+    ("/api/bars/AAPL?range=invalid", 422, "Meridian API"),
+    ("/api/openapi.json", 404, "Meridian web"),
+    ("/api/fundamentals/SAP.DE", 404, "SEC EDGAR"),
+):
+    try:
+        urlopen(base + path, timeout=8)
+    except HTTPError as exc:
+        body = json.load(exc)
+        assert exc.code == status and body["source"] == source
+        assert body["error"]["code"] == (
+            "not_found" if status == 404 else "unprocessable_entity"
+        )
+        print(f"{path} {exc.code} · {source} · {body['asOf']} · ok")
+    else:
+        raise AssertionError(f"Unexpected success: {path}")
 
 if args.live:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
     from meridian.providers import SourceError
+    from meridian.providers.edgar import Edgar
     from meridian.providers.stooq import Stooq
     from meridian.providers.yahoo import Yahoo
 
@@ -72,3 +81,30 @@ if args.live:
             else:
                 assert data["symbol"] == "AAPL" and data["price"] > 0 and data["delay"]
             print(f"{path} {response.status} · {body['source']} · {body['asOf']} · ok")
+
+    if not os.getenv("SEC_USER_AGENT"):
+        print("AAPL · SEC EDGAR · skipped · SEC_USER_AGENT missing")
+    else:
+        edgar = Edgar()
+        try:
+            facts = edgar.facts(edgar.tickers().byTicker["AAPL"])
+        except SourceError as error:
+            sys.exit(f"AAPL · {error.source} · {error.status} · {error.message}")
+        except Exception as error:  # noqa: BLE001 - keep request data private
+            sys.exit(f"AAPL · SEC EDGAR · unavailable · {type(error).__name__}")
+        print(f"AAPL · {facts.source} · CIK {facts.cik} · filed {facts.asOf} · ok")
+        path = "/api/fundamentals/AAPL?wait=true"
+        with urlopen(base + path, timeout=22) as response:
+            body = json.load(response)
+            data = body["data"]
+            assert not body["stale"] and body["source"] == facts.source
+            assert body["asOf"] == data["asOf"] and data["cik"] == facts.cik
+            years, quarters = len(data["annual"]), len(data["quarterly"])
+            ratios = data["ratios"]
+            assert years >= 6 and quarters >= 20 and len(ratios) == 13
+            assert all(item["formula"] for item in ratios.values())
+            assert ratios["FCF"]["value"] is not None
+            print(
+                f"{path} {response.status} · {body['source']} · {body['asOf']} · "
+                f"{years} FY · {quarters} quarters · {len(ratios)} formulas · ok"
+            )

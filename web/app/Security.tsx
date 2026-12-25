@@ -9,6 +9,7 @@ import { number, precision } from "../lib/format";
 import type { PanelState } from "../lib/panel";
 import { useMarket, value } from "../lib/useMarket";
 import { commandHref, companyMatch, functions } from "./commands";
+import { Fundamentals } from "./Fundamentals";
 import { Panel } from "./Panel";
 
 type Schema = components["schemas"];
@@ -77,6 +78,7 @@ export function Security({ symbol }: { symbol: string }) {
   const path = `/${encodeURIComponent(symbol)}`;
   const quote = useMarket("quote", path);
   const history = useMarket("bars", `${path}?range=${range}`);
+  const fundamentals = useMarket("fundamentals", path);
   const listing = value(quote) ?? value(history);
 
   useEffect(() => {
@@ -90,14 +92,14 @@ export function Security({ symbol }: { symbol: string }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  if (quote?.status === "empty" && history?.status === "empty") {
+  if (quote?.status === "empty" && history?.status === "empty" && fundamentals && !value(fundamentals)) {
     return <NearMatches query={symbol} missing={quote} />;
   }
 
   return (
     <div className="security">
       <div className="page-title">
-        <h1><code>{symbol}</code> {listing?.name}</h1>
+        <h1><code>{symbol}</code> {listing?.name ?? value(fundamentals)?.name}</h1>
         <Link href="/">Back to dashboard</Link>
       </div>
       <Panel title="Quote" state={quote} summary>
@@ -128,6 +130,7 @@ export function Security({ symbol }: { symbol: string }) {
       >
         {(series) => <PriceChart key={range} series={series} selected={selected} />}
       </Panel>
+      <Fundamentals state={fundamentals} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ type Schema = components["schemas"];
 type Responses = {
   quote: Schema["MarketResponse_Quote_"];
   bars: Schema["MarketResponse_History_"];
+  fundamentals: Schema["MarketResponse_CompanyFacts_"];
   search: Schema["MarketResponse_SearchResults_"];
 };
 

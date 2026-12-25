@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from ..models import History, Quote, SearchResults, Window
+from ..models import Filings, History, Quote, SearchResults, TickerIndex, Window
 
 
 class QuoteProvider(Protocol):
@@ -13,6 +13,13 @@ class QuoteProvider(Protocol):
 class Primary(QuoteProvider, Protocol):
     def quote(self, symbol: str) -> Quote: ...
     def search(self, query: str) -> SearchResults: ...
+
+
+class FundamentalsProvider(Protocol):
+    name: str
+
+    def tickers(self) -> TickerIndex: ...
+    def facts(self, cik: int) -> Filings: ...
 
 
 @dataclass

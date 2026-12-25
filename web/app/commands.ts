@@ -28,7 +28,7 @@ export function commandHref(input: string) {
   return command === "DASH" ? "/" : `/?cmd=${encodeURIComponent(command)}`;
 }
 
-const symbol = /^\^?[A-Z0-9][A-Z0-9.-]{0,18}(?:=[A-Z])?$/;
+export const symbolPattern = /^\^?[A-Z0-9][A-Z0-9.-]{0,18}(?:=[A-Z])?$/;
 
 export function companyMatch(input: string, matches: components["schemas"]["Security"][]) {
   const term = input.trim().toUpperCase();
@@ -47,9 +47,9 @@ export function resolveCommand(input: string) {
   const fn = functions.find((item) => item.code === command);
   if (fn) return fn;
   const parts = command.split(/\s+/);
-  if (parts.length === 2 && parts[0] === "NEWS" && symbol.test(parts[1])) {
+  if (parts.length === 2 && parts[0] === "NEWS" && symbolPattern.test(parts[1])) {
     return { code: "NEWS", label: `Headlines · ${parts[1]}` } as const;
   }
-  if (symbol.test(command)) return { code: "SECURITY", label: command } as const;
+  if (symbolPattern.test(command)) return { code: "SECURITY", label: command } as const;
   return { code: "UNKNOWN", label: "Not found" } as const;
 }

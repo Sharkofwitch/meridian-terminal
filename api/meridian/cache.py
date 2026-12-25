@@ -9,7 +9,15 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .models import History, MarketResponse, Quote, SearchResults, Timestamp
+from .models import (
+    Filings,
+    History,
+    MarketResponse,
+    Quote,
+    SearchResults,
+    TickerIndex,
+    Timestamp,
+)
 from .providers import SourceError
 
 
@@ -19,7 +27,7 @@ def version(stamp: Timestamp) -> str:
     return stamp.isoformat()
 
 
-class Cache[T: History | Quote | SearchResults]:
+class Cache[T: History | Quote | SearchResults | TickerIndex | Filings]:
     def __init__(
         self, path: Path, model: type[MarketResponse[T]], now: Callable[[], datetime]
     ) -> None:

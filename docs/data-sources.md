@@ -71,9 +71,65 @@ An unknown ticker does not count toward the breaker.
 - **Endpoints:** `data.sec.gov/api/xbrl/companyfacts/CIK##########.json`,
   `data.sec.gov/submissions/CIK##########.json`,
   `www.sec.gov/files/company_tickers.json`.
-- **Fallback:** none needed; EDGAR is the primary source of truth for US
-  fundamentals. Non-US listings: show "no EDGAR coverage" state, optionally
-  yfinance financials labelled as such.
+- **Slice 2:** the API uses the ticker file and Company Facts only. Exact
+  ticker lookup, ten-digit CIK, USD US GAAP facts in 10-K, 10-Q and
+  amendments. Exchange-suffixed symbols such as `SAP.DE`, indices and FX
+  receive a coverage message. Unsupported forms, currencies or missing
+  concepts do not trigger a substitution from a price provider.
+- **Requests:** the API shares a budget across both SEC hosts: 200 ms
+  between starts, two concurrent calls, 4 s HTTP timeout, 7 s operation
+  deadline and at most one transient retry after 500 ms. A 429 pauses
+  requests for the indicated seconds (default 60); an access denial for
+  5 min. Three consecutive failures open the circuit for 60 s. Store the
+  contact in `.env`; only the API and direct live smoke check need it.
+
+### Reading the statements
+
+Up to six fiscal years and 24 quarters, newest first. Dates come from
+the issuer’s fiscal periods, including 52/53-week calendars. The parser
+selects current-period facts and later amendments to the same period.
+Prior-year comparisons in newer filings do not restate the history.
+Use period-end balances and directly reported quarterly flows first.
+For additive flows only, `*` marks a matching year-to-date fact less
+the preceding total for the same fiscal start and XBRL concept. This
+includes FY less nine months for Q4. Never subtract EPS. A dash means
+unavailable; zero is a reported or calculated zero.
+
+Amounts are USD and share counts are shares in the API. The tables
+round both to millions, except diluted EPS in USD. Calculations use
+unrounded inputs. Equity and net income are attributable to the parent.
+Debt combines noncurrent debt and current borrowings, using reported
+totals ahead of components. Cash means cash and equivalents. D&A uses
+reported depreciation and amortization (including depletion if combined)
+or the sum of separately disclosed depreciation and intangible amortization.
+Capex uses cash paid for property, plant and equipment, falling back to
+productive assets, which can include software and other intangibles.
+
+### Ratios
+
+Use the latest completed fiscal year even when viewing quarterly statements.
+Market cap here is a **valuation estimate**: latest USD quote × FY-end
+common shares outstanding (or issued less treasury common shares).
+Multiple listings sharing one CIK, a non-USD or missing quote, or a
+reported split after year-end disable price ratios. Shares and EPS stay
+on the original filing basis; split detection depends on SEC disclosures.
+
+| Metric | Calculation |
+| --- | --- |
+| P/E, P/S | Price ÷ diluted EPS; market cap ÷ revenue |
+| EV/EBITDA | (Market cap + debt − cash) ÷ (operating income + D&A) |
+| Gross, operating, net margin | Corresponding profit ÷ revenue |
+| Free cash flow (FCF), yield | Operating cash flow − capex; FCF ÷ market cap |
+| Net debt/EBITDA | (Debt − cash) ÷ (operating income + D&A) |
+| ROE | Net income ÷ average opening and closing equity |
+| ROIC | Operating income × (1 − tax ÷ pretax income) ÷ average opening and closing invested capital (equity + debt − cash) |
+| Revenue and diluted EPS CAGR | (Latest ÷ five years earlier) raised to 1/5, minus one |
+
+Denominators and both balances for averages must be positive. Growth
+requires six consecutive years with positive endpoints. Any reported
+split between those endpoints makes as-filed EPS growth unavailable,
+even if another split occurs after year-end. Missing results retain
+the formula and explain what is needed.
 
 ## 4. FRED — macro series
 
