@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
+from starlette.responses import Response
 
 from .fundamentals import Fundamentals
 from .market import Market
@@ -34,6 +35,13 @@ from .providers import SourceError
 from .providers.edgar import Edgar
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
+from .security import (
+    COARSE_RATE_LIMIT,
+    EdgeLimiter,
+    authorized,
+    client_address,
+    cloudflare_trusted,
+)
 
 
 @asynccontextmanager
@@ -43,6 +51,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     path = directory / "market.sqlite"
     app.state.market = Market(path, Yahoo(directory), Stooq())
     app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
+    app.state.coarse_limiter = EdgeLimiter(limit=COARSE_RATE_LIMIT)
+    app.state.limiter = EdgeLimiter()
     yield
 
 
@@ -59,6 +69,51 @@ def failure(exc: SourceError) -> Failure:
         source=exc.source,
         asOf=datetime.now(UTC),
     )
+
+
+def edge_error(
+    status: int, message: str, retry_after: int | None = None
+) -> JSONResponse:
+    result = failure(SourceError("Meridian API", message, status, retry_after))
+    return JSONResponse(
+        result.model_dump(mode="json", exclude_none=True),
+        status_code=status,
+        headers={"Retry-After": str(retry_after)} if retry_after else None,
+    )
+
+
+@app.middleware("http")
+async def protect(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    expected = os.getenv("API_SHARED_SECRET")
+    supplied = request.headers.get("x-meridian-key")
+    key_ok = bool(expected) and authorized(supplied, expected)
+    peer = request.client.host if request.client else None
+    cloudflare = request.headers.get("cf-connecting-ip")
+    # Only the server-side proxy holds the key, so unauthenticated callers cannot
+    # spoof its client-IP header to dodge the pre-auth budget.
+    address = client_address(
+        peer,
+        request.headers.get("x-meridian-client-ip") if key_ok else None,
+        cloudflare,
+        trust_cloudflare=bool(cloudflare)
+        and cloudflare_trusted(peer, os.getenv("TRUST_CF_CONNECTING_IP")),
+    )
+    coarse: EdgeLimiter = request.app.state.coarse_limiter
+    wait = coarse.check(address)
+    if wait:
+        return edge_error(429, "Too many requests. Try again later.", wait)
+    if request.url.path != "/health":
+        if not expected:
+            return edge_error(503, "API_SHARED_SECRET is not configured.")
+        if not key_ok:
+            return edge_error(401, "Missing or invalid X-Meridian-Key.")
+        limiter: EdgeLimiter = request.app.state.limiter
+        wait = limiter.check(address)
+        if wait:
+            return edge_error(429, "Too many requests. Try again later.", wait)
+    return await call_next(request)
 
 
 @app.exception_handler(SourceError)

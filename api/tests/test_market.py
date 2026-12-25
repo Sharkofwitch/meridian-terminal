@@ -21,6 +21,8 @@ from meridian.models import (
 from meridian.providers import SourceError
 from meridian.providers.limits import Limit
 
+KEY = {"X-Meridian-Key": "test-secret"}
+
 NOW = datetime(2026, 5, 28, 20, tzinfo=UTC)
 
 
@@ -95,7 +97,7 @@ def test_routes_and_generated_contract(
     yahoo, stooq = FixtureSource("Yahoo"), FixtureSource("Stooq")
     with TestClient(app) as client:
         app.state.market = Market(tmp_path / "test.sqlite", yahoo, stooq)
-        paths = client.get("/openapi.json").json()["paths"]
+        paths = client.get("/openapi.json", headers=KEY).json()["paths"]
         for endpoint in [
             "/quote/{symbol}",
             "/bars/{symbol}",
@@ -105,7 +107,7 @@ def test_routes_and_generated_contract(
         ]:
             responses = paths[endpoint]["get"]["responses"]
             assert "200" in responses and "503" in responses
-        result = client.get("/quote/aapl")
+        result = client.get("/quote/aapl", headers=KEY)
         assert result.status_code == 200
         quote = result.json()
         assert quote["source"] == quote["data"]["source"] == "Yahoo"
@@ -113,28 +115,41 @@ def test_routes_and_generated_contract(
         assert quote["stale"] is False
         assert quote["data"]["price"] == 12
         assert quote["data"]["change"] == 2 and quote["data"]["changePct"] == 20
-        batch = client.get("/quotes?symbols=AAPL,MSFT,AAPL").json()
+        batch = client.get("/quotes?symbols=AAPL,MSFT,AAPL", headers=KEY).json()
         assert [r["data"]["symbol"] for r in batch["data"]] == ["AAPL", "MSFT"]
         assert yahoo.calls.count(("AAPL", "quote")) == 1
         # Bars batch the same way, in request order, deduped, capped.
-        bars_batch = client.get("/bars?symbols=MSFT,AAPL,MSFT&range=1m").json()
+        bars_batch = client.get(
+            "/bars?symbols=MSFT,AAPL,MSFT&range=1m", headers=KEY
+        ).json()
         assert [r["data"]["symbol"] for r in bars_batch["data"]] == ["MSFT", "AAPL"]
         assert all(len(r["data"]["bars"]) == 31 for r in bars_batch["data"])
-        assert client.get("/bars?symbols=A,B,C,D,E,F,G,H,I,J,K").status_code == 422
-        assert client.get("/bars?symbols=,").status_code == 422
-        daily = client.get("/bars/SAP.DE?range=1m&interval=1d").json()["data"]
+        assert (
+            client.get("/bars?symbols=A,B,C,D,E,F,G,H,I,J,K", headers=KEY).status_code
+            == 422
+        )
+        assert client.get("/bars?symbols=,", headers=KEY).status_code == 422
+        daily = client.get("/bars/SAP.DE?range=1m&interval=1d", headers=KEY).json()[
+            "data"
+        ]
         assert len(daily["bars"]) == 31 and len(daily["priorCloses"]) >= 200
         assert daily["bars"][0]["t"] == "2026-04-28"
         assert daily["bars"][-1]["symbol"] == "SAP.DE"
         for period, count in (("1d", 1), ("1w", 5)):
-            history = client.get(f"/bars/%5EGSPC?range={period}").json()["data"]
+            history = client.get(f"/bars/%5EGSPC?range={period}", headers=KEY).json()[
+                "data"
+            ]
             assert history["interval"] == "5m" and len(history["bars"]) == count
         assert yahoo.calls.count(("^GSPC", "intraday")) == 1
         assert (
-            client.get("/search?q=apple").json()["data"]["results"][0]["symbol"]
+            client.get("/search?q=apple", headers=KEY).json()["data"]["results"][0][
+                "symbol"
+            ]
             == "AAPL"
         )
-        assert client.get("/search?q=xyzzy").json()["data"]["results"] == []
+        assert (
+            client.get("/search?q=xyzzy", headers=KEY).json()["data"]["results"] == []
+        )
         for url in (
             "/quote/!bad",
             "/bars/AAPL?range=b",
@@ -142,13 +157,13 @@ def test_routes_and_generated_contract(
             "/search?q=%20",
             "/quotes?symbols=,",
         ):
-            error = client.get(url)
+            error = client.get(url, headers=KEY)
             assert error.status_code == 422
             assert error.json()["error"]["message"] and error.json()["asOf"]
             assert error.json()["source"] == "Meridian API"
         yahoo.error = SourceError("Yahoo", "No such symbol", 404)
         stooq.error = SourceError("Stooq", "No such symbol", 404)
-        missing = client.get("/quote/ZZNOTREAL9876")
+        missing = client.get("/quote/ZZNOTREAL9876", headers=KEY)
         assert (
             missing.status_code == 404
             and missing.json()["error"]["code"] == "not_found"
@@ -235,19 +250,22 @@ def test_rate_limit_is_dated_and_batches_can_partially_succeed(
         app.state.market = Market(
             tmp_path / "test.sqlite", yahoo, stooq, now=lambda: NOW
         )
-        assert client.get("/quote/AAPL").is_success
+        assert client.get("/quote/AAPL", headers=KEY).is_success
         yahoo.error = SourceError("Yahoo", "Rate limited.", 429, 60)
         stooq.error = SourceError("Stooq", "No mapping.", 404)
-        limited = client.get("/quote/MSFT")
+        limited = client.get("/quote/MSFT", headers=KEY)
         body = limited.json()
         assert limited.status_code == 429 and limited.headers["Retry-After"] == "60"
         assert body["error"]["retryAfter"] == 60 and body["source"] == "Yahoo"
         assert datetime.fromisoformat(body["asOf"]).tzinfo
-        batch = client.get("/quotes?symbols=MSFT,AAPL").json()
+        batch = client.get("/quotes?symbols=MSFT,AAPL", headers=KEY).json()
         assert batch["data"][0]["error"]["code"] == "too_many_requests"
         assert batch["data"][1]["data"]["symbol"] == "AAPL"
         assert len(yahoo.calls) == 2 and len(stooq.calls) == 1
-        assert client.get("/quotes?symbols=A,B,C,D,E,F,G,H,I,J,K").status_code == 422
+        assert (
+            client.get("/quotes?symbols=A,B,C,D,E,F,G,H,I,J,K", headers=KEY).status_code
+            == 422
+        )
 
 
 def test_older_refresh_is_not_published_or_persisted(tmp_path: Path) -> None:

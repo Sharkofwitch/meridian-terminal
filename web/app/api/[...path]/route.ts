@@ -1,6 +1,19 @@
+import { isIP } from "node:net";
 import { symbolPattern } from "../../commands";
 
 const api = process.env.API_URL ?? "http://127.0.0.1:8000";
+
+function failure(status: number, code: string, message: string) {
+  return Response.json({
+    error: { code, message },
+    source: "Meridian web", asOf: new Date().toISOString(),
+  }, { status });
+}
+
+function clientIp(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded && isIP(forwarded) ? forwarded : undefined;
+}
 
 function allowed(path: string) {
   if (["/api/health", "/api/quotes", "/api/bars", "/api/search"].includes(path)) return true;
@@ -15,16 +28,22 @@ function allowed(path: string) {
 export async function GET(request: Request) {
   const { pathname, search } = new URL(request.url);
   if (!allowed(pathname)) {
-    return Response.json({
-      error: { code: "not_found", message: "Unknown API path." },
-      source: "Meridian web", asOf: new Date().toISOString(),
-    }, { status: 404 });
+    return failure(404, "not_found", "Unknown API path.");
   }
+  const secret = process.env.API_SHARED_SECRET;
+  if (!secret) {
+    return failure(503, "service_unavailable", "The data service is not configured.");
+  }
+  // Forward only server-owned fields; client-supplied key or IP copies are dropped.
+  const forwarded: Record<string, string> = { "X-Meridian-Key": secret };
+  const ip = clientIp(request);
+  if (ip) forwarded["X-Meridian-Client-IP"] = ip;
   try {
     const response = await fetch(api + pathname.slice("/api".length) + search, {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(20_000),
+      headers: forwarded,
     });
     const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
     const retry = response.headers.get("Retry-After");
@@ -34,13 +53,6 @@ export async function GET(request: Request) {
       headers,
     });
   } catch {
-    return Response.json(
-      {
-        error: { code: "service_unavailable", message: "Cannot reach the data service." },
-        source: "Meridian web",
-        asOf: new Date().toISOString(),
-      },
-      { status: 503 },
-    );
+    return failure(503, "service_unavailable", "Cannot reach the data service.");
   }
 }
