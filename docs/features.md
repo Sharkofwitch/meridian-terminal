@@ -28,7 +28,14 @@ symbols get an honest coverage state.
 ### F4 Watchlist
 Source: quotes provider; storage local. Criterion: add/remove/reorder,
 persisted locally, live-ish refresh while visible, day change + sparkline
-per row, stale rows visibly muted; export/import JSON.
+per row, stale rows visibly muted; export/import JSON. Built in slice 3:
+the list lives in browser local storage (max 50 symbols), sparklines are
+one-month daily closes with source + as-of per row, export is a versioned
+JSON file and import validates the whole file before replacing the list.
+The dashboard adds the session strip: regular hours for Tokyo,
+Frankfurt (Xetra), London and New York on a 24-hour band in the viewer's
+time zone, DST-correct via IANA zones, labelled as excluding holidays
+and early closes.
 
 ### F5 Macro dashboard
 Source: FRED + ECB. Criterion: policy rates (Fed/ECB), 2Y/10Y + 10Y–2Y

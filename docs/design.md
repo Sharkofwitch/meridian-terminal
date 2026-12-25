@@ -1,5 +1,48 @@
 # Design — szark.org language, terminal density
 
+## The name, and the thesis it carries
+
+**Der ruhige Mittagskreis der Märkte** — the calm midday circle of the
+markets. A *meridian* is three things at once, and the terminal is built
+on all three:
+
+- **The line of longitude, the zero point of time.** Every market keeps
+  its own local noon; the sessions travel around the globe as a band,
+  Tokyo to Frankfurt to London to New York, and the terminal's first
+  question is not "what moved?" but "where is it midday right now?".
+  Session and time-zone awareness is the establishment, ticker hurry
+  is not.
+- ***Meridies*: midday, the sun's highest point.** The calm apex of the
+  day, not the opening bell's scramble. The dashboard opens with where
+  the day stands — which sessions are open, which are at lunch, which
+  are done — before it shows a single price.
+- **The energy channels of Chinese medicine.** In the Yīnyáng reading,
+  a meridian is a path along which something flows in an ordered
+  circuit. The session strip draws exactly that: four channels, one
+  circuit, the flow moving westward through the day. This is the
+  bridge to Yīnyáng, Jakob's Chinese-learning product — the same
+  ivory paper, serif voice, sage and single red point speak there;
+  here they carry terminal density instead of lessons.
+
+What the thesis forbids: countdown theatre, blinking "live" badges,
+red/green shouting, a world map as decoration. The strip is a ruler,
+not a globe. Colour encodes meaning, never decoration; the red point
+appears at most once per view (on the dashboard it is the now-marker,
+and the brand dot yields); figures are tabular everywhere.
+
+## Alignment with Yīnyáng (and szark.org)
+
+One family, three surfaces, separated identities. Yīnyáng supplies the
+voice — calm, editorial, Chinese-medicine metaphor taken seriously as
+structure, not ornament. Meridian keeps its own name and its terminal
+density: panels, hairlines, tabular numbers, keyboard first. szark.org
+remains the photography/poetry surface; its design language travels,
+its name and content do not. Shared, by decision: ivory `--paper`,
+serif display type, sage as the one accent, the single red point,
+liquid glass for overlays only (command bar, menus, dialogs — never
+panels), sentence-case headings, no emoji, no gradient hero. Not
+shared: lesson layout, photography, academic identity links.
+
 The reference is szark.org: ivory paper, serif display type, sage green,
 one red dot, zeiPAD restraint, liquid glass. The terminal borrows the
 *discipline* of Bloomberg (density, command bar, function codes, keyboard)
@@ -43,8 +86,11 @@ blinking). Calm density: many numbers, zero shouting.
 
 Rules: colour encodes meaning (up/down/stale/alert), never decoration.
 The red dot appears once per view at most — brand mark or live indicator,
-not both. Stale data desaturates toward `--ink-muted`; it never turns red
-(stale is not an alarm).
+not both; on the dashboard the session strip's now-marker is that dot and
+the brand dot is suppressed. Open sessions are sage, lunch is outlined
+sage, closed and weekend mute toward `--ink-muted`. Stale data
+desaturates toward `--ink-muted`; it never turns red (stale is not an
+alarm).
 
 ## Typography
 
@@ -71,8 +117,13 @@ not both. Stale data desaturates toward `--ink-muted`; it never turns red
 - **Security page:** header (name, ticker, price, change, delay label),
   chart panel dominant, then fundamentals / ratios / news+sentiment /
   filings in a two-column flow. One scroll, no tabs hiding core data.
-- **Dashboard:** watchlist table, macro strip (rates, curve, CPI,
-  unemployment, VIX), headlines with sentiment, calendar countdowns.
+- **Dashboard:** session strip first (Tokyo, Frankfurt/Xetra, London,
+  New York as a 24-hour band on the viewer's local day, open sessions
+  in sage, the now-marker the view's one red point), then the
+  watchlist, macro strip (rates, curve, CPI, unemployment, VIX),
+  headlines with sentiment, calendar countdowns. The strip states its
+  limit in its header: regular hours, Monday to Friday; holidays and
+  early closes are not modelled, and it never claims otherwise.
 - **Phone width:** single column, command bar sticky, tables become
   two-line rows; nothing essential requires horizontal scrolling.
 - **Motion:** 150–250 ms ease-out fades/slides on panel state change;

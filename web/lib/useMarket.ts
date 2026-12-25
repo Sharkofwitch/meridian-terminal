@@ -33,6 +33,13 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
     function fail({ error, source, asOf }: Schema["Failure"]) {
       const reason = error.message + (error.retryAfter && error.code !== "not_found"
         ? ` Try again in ${error.retryAfter} s.` : "");
+      // A failed reading still refreshes on its own; only a definitive
+      // not-found waits for the user. Retry stays available immediately.
+      if (error.code !== "not_found") {
+        due = Date.now() + Math.max(60000, (error.retryAfter ?? 0) * 1000);
+        clearTimeout(timer);
+        timer = setTimeout(onVisible, due - Date.now() + 100);
+      }
       setResult((previous) => {
         const last = previous?.path === url ? previous.state : null;
         if (last && "data" in last) {

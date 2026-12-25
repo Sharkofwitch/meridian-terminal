@@ -41,7 +41,7 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
   }
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText("API connected", { exact: false })).toBeVisible();
+  await expect(page.getByText("API reachable", { exact: false })).toBeVisible();
   await checkTheme(page, "light");
   await capture(page, info, "dashboard");
   await page.getByRole("button", { name: /theme/i }).click();
@@ -56,13 +56,13 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
   await capture(page, info, "service-error");
   await page.unroute("**/api/health");
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
 });
 
 test("command bar, keyboard navigation and real empty states", async ({ page }, info) => {
   await page.route("**/api/search?*", (route) => route.abort());
   await page.goto("/");
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   const command = page.getByRole("combobox", { name: /command/i });
   await page.keyboard.press("/");
   await expect(command).toBeFocused();
@@ -113,7 +113,7 @@ test("pointer navigation, reduced motion and a narrow layout", async ({ page }, 
   await page.emulateMedia({ reducedMotion: "reduce" });
   if (info.project.use.isMobile) await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/");
-  await expect(page.getByText(/API connected/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   const command = page.getByRole("combobox", { name: /command/i });
   await command.click();
   await command.fill("mac");
@@ -124,4 +124,26 @@ test("pointer navigation, reduced motion and a narrow layout", async ({ page }, 
   await page.getByRole("link", { name: "Meridian" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
   await capture(page, info, "reduced-motion");
+});
+
+test("footer health is rechecked, not a standing claim", async ({ page }) => {
+  let down = false;
+  await page.route("**/api/health", (route) => down
+    ? route.abort()
+    : route.fulfill({
+        json: {
+          data: { status: "ok" }, source: "Meridian API",
+          asOf: new Date().toISOString(), stale: false,
+        },
+      }));
+  await page.clock.install({ time: new Date("2026-01-05T14:45:00Z") });
+  await page.goto("/");
+  await expect(page.getByText(/API reachable · checked/)).toBeVisible();
+  down = true;
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText(/Cannot reach the data service/)).toBeVisible();
+  await expect(page.getByText(/API reachable/)).toHaveCount(0);
+  down = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText(/API reachable · checked/)).toBeVisible();
 });

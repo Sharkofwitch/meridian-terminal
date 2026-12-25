@@ -1,7 +1,7 @@
 import asyncio
 import os
 import sqlite3
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -130,17 +130,18 @@ async def quote(
     return await service.quote(normalize(symbol), wait)
 
 
-@routes.get("/quotes")
-async def quotes(
-    service: Service, symbols: str, wait: bool = False
-) -> Envelope[list[MarketResponse[Quote] | Failure]]:
+async def batch[T: Quote | History](
+    symbols: str, fetch: Callable[[str], Awaitable[MarketResponse[T]]]
+) -> Envelope[list[MarketResponse[T] | Failure]]:
+    """One reading per symbol, in request order; a failure is an entry,
+    not the whole response, so callers map entries back by position."""
     unique = list(dict.fromkeys(normalize(raw) for raw in symbols.split(",")))
     if len(unique) > 10:
         raise HTTPException(422, "Request at most ten symbols at a time.")
 
-    async def one(symbol: str) -> MarketResponse[Quote] | Failure:
+    async def one(symbol: str) -> MarketResponse[T] | Failure:
         try:
-            return await service.quote(symbol, wait)
+            return await fetch(symbol)
         except SourceError as exc:
             return failure(exc)
 
@@ -151,6 +152,23 @@ async def quotes(
         asOf=datetime.now(UTC),
         stale=any(isinstance(item, MarketResponse) and item.stale for item in data),
     )
+
+
+@routes.get("/quotes")
+async def quotes(
+    service: Service, symbols: str, wait: bool = False
+) -> Envelope[list[MarketResponse[Quote] | Failure]]:
+    return await batch(symbols, lambda symbol: service.quote(symbol, wait))
+
+
+@routes.get("/bars")
+async def bars_batch(
+    service: Service,
+    symbols: str,
+    period: Annotated[Range, Query(alias="range")] = "1m",
+    wait: bool = False,
+) -> Envelope[list[MarketResponse[History] | Failure]]:
+    return await batch(symbols, lambda symbol: service.bars(symbol, period, wait))
 
 
 @routes.get("/bars/{symbol}")
