@@ -3,6 +3,7 @@ services:
     build: ./api
     environment:
       STOOQ_API_KEY: ${STOOQ_API_KEY:-}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
     volumes:
       - market-data:/app/data
     ports:

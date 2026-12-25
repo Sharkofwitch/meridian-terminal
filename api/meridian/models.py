@@ -116,3 +116,64 @@ class SearchResults(BaseModel):
     results: list[Security]
     source: str
     asOf: AwareDatetime
+
+
+class TickerIndex(BaseModel):
+    byTicker: dict[str, int] = Field(min_length=1)
+    source: str
+    asOf: AwareDatetime
+
+
+class Statement(BaseModel):
+    fy: int
+    period: Literal["FY", "Q1", "Q2", "Q3", "Q4"]
+    start: date
+    end: date
+    filed: date
+    accession: str = Field(pattern=r"^\d{10}-\d{2}-\d{6}$")
+    derived: list[str] = Field(default_factory=list)
+    revenue: FiniteFloat | None = None
+    grossProfit: FiniteFloat | None = None
+    operatingIncome: FiniteFloat | None = None
+    pretaxIncome: FiniteFloat | None = None
+    tax: FiniteFloat | None = None
+    netIncome: FiniteFloat | None = None
+    eps: FiniteFloat | None = None
+    cash: FiniteFloat | None = None
+    assets: FiniteFloat | None = None
+    liabilities: FiniteFloat | None = None
+    debt: FiniteFloat | None = None
+    equity: FiniteFloat | None = None
+    shares: FiniteFloat | None = None
+    operatingCashFlow: FiniteFloat | None = None
+    depreciation: FiniteFloat | None = None
+    capex: FiniteFloat | None = None
+    investingCashFlow: FiniteFloat | None = None
+    financingCashFlow: FiniteFloat | None = None
+
+
+class Filings(BaseModel):
+    cik: str = Field(pattern=r"^\d{10}$")
+    name: str = Field(min_length=1)
+    annual: list[Statement]
+    quarterly: list[Statement]
+    splitPeriodEnd: date | None = None
+    asOf: date
+    source: str
+
+
+type RatioUnit = Literal["×", "%", "USD"]
+
+
+class Ratio(BaseModel):
+    value: FiniteFloat | None
+    unit: RatioUnit
+    formula: str
+    reason: str | None = None
+
+
+class CompanyFacts(Filings):
+    symbol: Symbol
+    ratios: dict[str, Ratio]
+    quote: MarketResponse[Quote] | None
+    valuationNote: str | None = None

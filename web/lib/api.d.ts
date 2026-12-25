@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fundamentals/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fundamentals */
+        get: operations["fundamentals_fundamentals__symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -104,6 +121,35 @@ export interface components {
             c: components["schemas"]["Price"];
             /** V */
             v: number | null;
+        };
+        /** CompanyFacts */
+        CompanyFacts: {
+            /** Cik */
+            cik: string;
+            /** Name */
+            name: string;
+            /** Annual */
+            annual: components["schemas"]["Statement"][];
+            /** Quarterly */
+            quarterly: components["schemas"]["Statement"][];
+            /** Splitperiodend */
+            splitPeriodEnd?: string | null;
+            /**
+             * Asof
+             * Format: date
+             */
+            asOf: string;
+            /** Source */
+            source: string;
+            /** Symbol */
+            symbol: string;
+            /** Ratios */
+            ratios: {
+                [key: string]: components["schemas"]["Ratio"];
+            };
+            quote: components["schemas"]["MarketResponse_Quote_"] | null;
+            /** Valuationnote */
+            valuationNote?: string | null;
         };
         /** Envelope[Health] */
         Envelope_Health_: {
@@ -176,6 +222,27 @@ export interface components {
         };
         /** @enum {string} */
         Interval: "5m" | "1d";
+        /** MarketResponse[CompanyFacts] */
+        MarketResponse_CompanyFacts_: {
+            data: components["schemas"]["CompanyFacts"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** MarketResponse[History] */
         MarketResponse_History_: {
             data: components["schemas"]["History"];
@@ -272,6 +339,18 @@ export interface components {
         };
         /** @enum {string} */
         Range: "1d" | "1w" | "1m" | "6m" | "1y" | "5y" | "max";
+        /** Ratio */
+        Ratio: {
+            /** Value */
+            value: number | null;
+            unit: components["schemas"]["RatioUnit"];
+            /** Formula */
+            formula: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** @enum {string} */
+        RatioUnit: "×" | "%" | "USD";
         /** SearchResults */
         SearchResults: {
             /** Results */
@@ -292,6 +371,71 @@ export interface components {
             name?: string | null;
             /** Exchange */
             exchange?: string | null;
+        };
+        /** Statement */
+        Statement: {
+            /** Fy */
+            fy: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "FY" | "Q1" | "Q2" | "Q3" | "Q4";
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Filed
+             * Format: date
+             */
+            filed: string;
+            /** Accession */
+            accession: string;
+            /** Derived */
+            derived?: string[];
+            /** Revenue */
+            revenue?: number | null;
+            /** Grossprofit */
+            grossProfit?: number | null;
+            /** Operatingincome */
+            operatingIncome?: number | null;
+            /** Pretaxincome */
+            pretaxIncome?: number | null;
+            /** Tax */
+            tax?: number | null;
+            /** Netincome */
+            netIncome?: number | null;
+            /** Eps */
+            eps?: number | null;
+            /** Cash */
+            cash?: number | null;
+            /** Assets */
+            assets?: number | null;
+            /** Liabilities */
+            liabilities?: number | null;
+            /** Debt */
+            debt?: number | null;
+            /** Equity */
+            equity?: number | null;
+            /** Shares */
+            shares?: number | null;
+            /** Operatingcashflow */
+            operatingCashFlow?: number | null;
+            /** Depreciation */
+            depreciation?: number | null;
+            /** Capex */
+            capex?: number | null;
+            /** Investingcashflow */
+            investingCashFlow?: number | null;
+            /** Financingcashflow */
+            financingCashFlow?: number | null;
         };
         Timestamp: string;
     };
@@ -500,6 +644,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketResponse_History_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    fundamentals_fundamentals__symbol__get: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_CompanyFacts_"];
                 };
             };
             /** @description Not Found */

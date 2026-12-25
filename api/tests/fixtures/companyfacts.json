@@ -1,0 +1,29 @@
+{
+  "AAPL": {"cik": 320193, "entityName": "Apple Inc.", "facts": {"us-gaap": {
+    "RevenueFromContractWithCustomerExcludingAssessedTax": {"units":{"USD":[{"start":"2025-09-28","end":"2026-06-27","val":364357000000,"accn":"0000320193-26-000020","fy":2026,"fp":"Q3","form":"10-Q","filed":"2026-07-31"},
+      {"start":"2026-03-29","end":"2026-06-27","val":109417000000,"accn":"0000320193-26-000020","fy":2026,"fp":"Q3","form":"10-Q","filed":"2026-07-31","frame":"CY2026Q2"},
+      {"start":"2025-09-28","end":"2026-09-26","val":478834000000,"accn":"0000320193-26-000026","fy":2026,"fp":"FY","form":"10-K","filed":"2026-11-03","frame":"CY2026"}]}},
+    "NetCashProvidedByUsedInOperatingActivities": {"units":{"USD":[{"start":"2025-09-28","end":"2026-06-27","val":116996000000,"accn":"0000320193-26-000020","fy":2026,"fp":"Q3","form":"10-Q","filed":"2026-07-31"},
+      {"start":"2025-09-28","end":"2026-09-26","val":145097000000,"accn":"0000320193-26-000026","fy":2026,"fp":"FY","form":"10-K","filed":"2026-11-03","frame":"CY2026"}]}},
+    "EarningsPerShareDiluted": {"units":{"USD/shares":[{"start":"2025-09-28","end":"2026-06-27","val":6.88,"accn":"0000320193-26-000020","fy":2026,"fp":"Q3","form":"10-Q","filed":"2026-07-31"},
+      {"start":"2026-03-29","end":"2026-06-27","val":2.02,"accn":"0000320193-26-000020","fy":2026,"fp":"Q3","form":"10-Q","filed":"2026-07-31","frame":"CY2026Q2"},
+      {"start":"2025-09-28","end":"2026-09-26","val":8.98,"accn":"0000320193-26-000026","fy":2026,"fp":"FY","form":"10-K","filed":"2026-11-03","frame":"CY2026"}]}}
+  }}},
+  "MSFT": {"cik": 789019, "entityName": "MICROSOFT CORP", "facts": {"us-gaap": {
+    "Depreciation": {"units":{"USD":[{"start":"2025-07-01","end":"2026-06-30","val":34300000000,"accn":"0001193125-26-323660","fy":2026,"fp":"FY","form":"10-K","filed":"2026-07-29","frame":"CY2026"}]}},
+    "AmortizationOfIntangibleAssets": {"units":{"USD":[{"start":"2025-07-01","end":"2026-06-30","val":4700000000,"accn":"0001193125-26-323660","fy":2026,"fp":"FY","form":"10-K","filed":"2026-07-29","frame":"CY2026"}]}}
+  }}},
+  "KO": {"cik": 21344, "entityName": "COCA COLA CO", "facts": {"us-gaap": {
+    "Revenues": {"units":{"USD":[{"start":"2025-01-01","end":"2025-12-31","val":47941000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20","frame":"CY2025"}]}},
+    "CommonStockSharesIssued": {"units":{"shares":[{"end":"2025-12-31","val":7040000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20"}]}},
+    "TreasuryStockCommonShares": {"units":{"shares":[{"end":"2025-12-31","val":2738000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20"}]}},
+    "CommercialPaper": {"units":{"USD":[{"end":"2025-12-31","val":1495000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20"}]}},
+    "OtherShortTermBorrowings": {"units":{"USD":[{"end":"2025-12-31","val":56000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20","frame":"CY2025Q4I"}]}},
+    "LongTermDebtAndCapitalLeaseObligationsCurrent": {"units":{"USD":[{"end":"2025-12-31","val":1822000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20"}]}},
+    "LongTermDebtAndCapitalLeaseObligations": {"units":{"USD":[{"end":"2025-12-31","val":42119000000,"accn":"0001628280-26-010047","fy":2025,"fp":"FY","form":"10-K","filed":"2026-02-20"}]}}
+  }}},
+  "NVDA": {"cik": 1045810, "entityName": "NVIDIA CORP", "facts": {"us-gaap": {
+    "PaymentsToAcquireProductiveAssets": {"units":{"USD":[{"start":"2025-01-27","end":"2026-01-25","val":6042000000,"accn":"0001045810-26-000021","fy":2026,"fp":"FY","form":"10-K","filed":"2026-02-25","frame":"CY2025"}]}},
+    "StockholdersEquityNoteStockSplitConversionRatio1": {"units":{"pure":[{"start":"2024-06-01","end":"2024-06-30","val":10,"accn":"0001045810-25-000116","fy":2026,"fp":"Q1","form":"10-Q","filed":"2025-05-28","frame":"CY2024Q2I"}]}}
+  }}}
+}

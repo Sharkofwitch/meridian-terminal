@@ -1,9 +1,10 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. Look up a company, inspect a delayed quote
-and compare price, volume and indicators on a candlestick chart. The
-dashboard and `HELP` directory also link to the other functions, which
+design language. Display only. Look up a company, inspect a delayed quote,
+compare price and volume on a candlestick chart, and check financial
+statements and ratios against SEC filings. The dashboard and `HELP`
+directory also link to the other functions, which
 explain what is missing until their [roadmap](docs/roadmap.md) slices.
 
 ## Quickstart
@@ -16,7 +17,13 @@ cd meridian-terminal
 docker compose up --build
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000). No `.env` or keys required.
+Open [127.0.0.1:3000](http://127.0.0.1:3000). Quotes and charts work
+without an `.env` file. For **financial statements**, set `SEC_USER_AGENT`
+in a local, gitignored `.env` at the repository root. Use the application
+name followed by a space and your real contact email, in quotes. EDGAR
+requires this identification. Run `docker compose up --build` again after
+changing it. Without a contact the panel explains how to configure one.
+
 `/` or `Ctrl+K` focuses the command bar. Enter `AAPL`, `MSFT`, `SAP.DE`
 or `^GSPC`, or type `Apple` and select a listing with the arrow keys
 and Enter. `HELP` opens the directory; `?` shows shortcuts.
@@ -26,6 +33,14 @@ EMA 20, RSI 14 and MACD with the buttons. Hover or tap a candle to see
 its values, or Tab to the plot and use the arrow keys, Home and End.
 Each panel shows the source and time of its own reading. If a refresh
 fails, the last saved values remain visible with a stale label and Retry.
+
+For a covered issuer such as `AAPL`, `MSFT` or `KO`, scroll below the
+chart. Switch between **Annual** and **Quarterly**, use **Older** and
+**Newer** to page through all three tables, and follow a dated filing link
+to EDGAR. Hover, focus or tap a ratio to see its formula and any missing
+inputs. Ratios stay on the latest completed fiscal year. [Coverage and
+calculation rules](docs/data-sources.md#3-sec-edgar--fundamentals-filings-insider-data)
+explain the year-end share count, five-year growth and split handling.
 
 Stop with `Ctrl+C` and run `docker compose down` to remove the containers.
 The `market-data` volume retains the local SQLite cache across restarts.
@@ -50,10 +65,11 @@ pnpm --dir web dev
 `/health` checks the web app. `/api/health` reaches FastAPI through the
 same-origin proxy (`API_URL`, default `http://127.0.0.1:8000`). The schema
 is at [127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
-Standalone data defaults to `./data/`. To supply `DATA_DIR` or an optional
-`STOOQ_API_KEY`, copy `.env.example` to `.env` and add `--env-file .env`
-after `uv run` for the API and live smoke commands. Compose reads the
-key from `.env` and always uses its named volume.
+Standalone data defaults to `./data/`. To supply `DATA_DIR`,
+`SEC_USER_AGENT` or `STOOQ_API_KEY`, use `.env.example` as a template
+and add `--env-file .env` after `uv run` for the API and live smoke
+commands. Compose passes the provider settings to the API and always
+uses its named volume.
 
 ## Checks
 
@@ -78,15 +94,21 @@ and exercises Compose. Default checks use local fixtures for market data.
 For personal verification against external providers:
 
 ```sh
-uv run --project api --locked python scripts/smoke.py --live
+# Omit --env-file .env to skip the direct SEC check without a contact.
+uv run --env-file .env --project api --locked python scripts/smoke.py --live
 LIVE_MARKET=1 pnpm --dir web test
+# With SEC_USER_AGENT configured on the API:
+LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts
 ```
 
 The script reports the result of a direct AAPL probe for each provider
 and checks the proxied quote, history and search. A failed Stooq probe
 is reported separately. The live browser test expects Yahoo coverage of
 the four example symbols and checks an unknown ticker, all chart ranges
-and indicators. Screenshots go to `web/test-results/`.
+and indicators. With a contact configured, the script also resolves
+Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
+exercises the histories and formulas for the three example issuers and
+the coverage state for `SAP.DE`. Screenshots go to `web/test-results/`.
 
 ## Architecture in one paragraph
 
@@ -128,8 +150,9 @@ calendar). Full matrix with limits and fallbacks:
   the last good reading if both sources fail. See [coverage and timing](docs/data-sources.md).
 - **Sentiment is a toy with a lab coat.** FinBERT scores headline tone, not
   truth, not future returns. Shown with its inputs, never as a signal.
-- **Coverage is US-centric** (EDGAR/FRED). European listings have thinner
-  free fundamentals; the design must degrade gracefully, not pretend.
+- **Fundamentals cover USD US GAAP 10-K and 10-Q data.** Only reported or
+  reproducible values appear. Missing cells show a dash. Foreign listings,
+  indices and unsupported filings can still have prices and charts.
 
 ## License
 

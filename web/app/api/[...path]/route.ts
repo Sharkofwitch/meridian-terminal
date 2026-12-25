@@ -1,7 +1,25 @@
+import { symbolPattern } from "../../commands";
+
 const api = process.env.API_URL ?? "http://127.0.0.1:8000";
+
+function allowed(path: string) {
+  if (["/api/health", "/api/quotes", "/api/search"].includes(path)) return true;
+  const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
+  try {
+    return listing && symbolPattern.test(decodeURIComponent(listing[1]).toUpperCase());
+  } catch {
+    return false;
+  }
+}
 
 export async function GET(request: Request) {
   const { pathname, search } = new URL(request.url);
+  if (!allowed(pathname)) {
+    return Response.json({
+      error: { code: "not_found", message: "Unknown API path." },
+      source: "Meridian web", asOf: new Date().toISOString(),
+    }, { status: 404 });
+  }
   try {
     const response = await fetch(api + pathname.slice("/api".length) + search, {
       cache: "no-store",
