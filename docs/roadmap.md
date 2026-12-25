@@ -32,8 +32,11 @@ filings and recorded in PR; quarterly/annual toggle; 5+ years render.
 
 ## Slice 3 — Watchlist + dashboard (F4)
 Local persistence, refresh-while-visible, sparklines, reorder,
-export/import; dashboard composition with macro strip placeholders wired
-to real panels in slice 4.
+export/import; dashboard composition. The strip on the dashboard is the
+session strip (Tokyo, Frankfurt/Xetra, London, New York regular hours
+as a 24-hour band, DST-correct, holidays explicitly not modelled), not
+a macro placeholder: no placeholder panels, so the macro strip arrives
+whole in slice 4.
 **Done when:** watchlist survives reload, stale rows mute, keyboard path
 complete, JSON roundtrip tested.
 

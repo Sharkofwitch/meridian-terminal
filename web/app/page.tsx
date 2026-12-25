@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Panel } from "./Panel";
+import { SessionStrip } from "./SessionStrip";
 import { ShortcutList } from "./ShortcutList";
 import { NearMatches, Security } from "./Security";
+import { Watchlist } from "./Watchlist";
 
 export default async function Page({ searchParams }: PageProps<"/">) {
   const { cmd } = await searchParams;
@@ -12,12 +14,12 @@ export default async function Page({ searchParams }: PageProps<"/">) {
   if (code === "UNKNOWN") return <NearMatches key={input} query={input.slice(0, 80)} />;
   const local = { source: "Meridian", asOf: new Date().toISOString() };
   const messages = {
-    WATCH: "No symbols are saved to this watchlist.",
     MACRO: "No economic data source is connected to this workspace.",
     NEWS: "No news feed is connected to this workspace.",
     EARN: "No earnings calendar is connected to this workspace.",
   };
   const dashboard = code === "DASH";
+  const watch = code === "WATCH";
   const help = code === "HELP";
   const directory = functions.filter((item) => item.code !== code);
 
@@ -27,9 +29,15 @@ export default async function Page({ searchParams }: PageProps<"/">) {
         <h1>{label}</h1>
         {dashboard ? <span>Personal terminal</span> : <Link href="/">Back to dashboard</Link>}
       </div>
+      {dashboard && (
+        <div className="dashboard-sessions">
+          <SessionStrip />
+        </div>
+      )}
       <div className="workspace">
         {dashboard && (
           <div className="grid gap-4">
+            <Watchlist manage={false} />
             <Panel
               title="Securities"
               state={{ ...local, status: "empty", reason: "Enter a ticker to open a security." }}
@@ -43,15 +51,15 @@ export default async function Page({ searchParams }: PageProps<"/">) {
                 </div>
               }
             />
-            <Panel title="Watchlist" state={{ ...local, status: "empty", reason: messages.WATCH }} />
           </div>
         )}
+        {watch && <Watchlist />}
         {help && (
           <Panel title="Keyboard shortcuts" state={{ ...local, status: "ok", data: shortcuts }}>
             {(items) => <ShortcutList items={items} />}
           </Panel>
         )}
-        {!dashboard && !help && (
+        {!dashboard && !watch && !help && (
           <Panel
             title={label}
             state={{ ...local, status: "empty", reason: messages[code] }}

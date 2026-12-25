@@ -158,6 +158,28 @@ No key, no crash: a missing FRED key disables macro panels with a clear
   known symbol/series and reports — run before every PR that touches
   providers, output pasted into the PR.
 
+## Watchlist and sessions (slice 3, web-only)
+
+The watchlist is browser state, not API state: entries
+`{ symbol, addedAt }` in local storage under `meridian.watchlist.v1`,
+capped at 50, synced across tabs via the storage event, exported and
+imported as a versioned JSON file (`{ version: 1, exportedAt, entries }`).
+Import validates the whole file before replacing the list; a bad file
+changes nothing. Rows reuse the existing per-symbol quote and bars
+endpoints through the same refresh-while-visible hook as the security
+page, so staleness, retry and delay labelling behave identically.
+Sparklines are one-month daily closes from `/bars/{symbol}?range=1m`.
+
+The session strip is a pure function of an instant
+(`web/lib/sessions.ts`): regular Monday–Friday hours per exchange in
+its IANA time zone (Tokyo 09:00–11:30 and 12:30–15:30 Asia/Tokyo,
+Frankfurt/Xetra 09:00–17:30 Europe/Berlin, London 08:00–16:30
+Europe/London, New York 09:30–16:00 America/New_York), converted with
+the platform tz database so DST transitions — including the gap weeks
+when the US and Europe move on different dates — are correct by
+construction. Holidays and early closes are not modelled and the panel
+says so. No API call is involved; the strip recomputes locally.
+
 ## Deployment notes
 
 Local-first is the product. If hosted: web on Vercel, API on a machine the
@@ -165,3 +187,16 @@ user controls (home server/VPS) behind HTTPS + a shared secret header;
 watchlist/portfolio data stays in the browser's local storage or the local
 SQLite, never in a third-party cloud by default. Public multi-user hosting
 is explicitly out of scope (data licensing, see README honest limits).
+
+Vercel is prepared, not deployed (slice 3): create the project from this
+repository with **Root Directory `web/`**, framework preset Next.js
+(build `pnpm build`, install `pnpm install --frozen-lockfile` are the
+defaults once the root is set), and one server-only environment variable,
+`API_URL`, pointing at the HTTPS address of the data service (see
+`web/.env.example`). `API_URL` is read only by the `/api` proxy route on
+the server; it is never exposed to the browser, and no other variable is
+needed. Until the API is reachable over HTTPS a Vercel deployment would
+only render the designed "cannot reach the data service" states, which
+is why no deployment exists yet. Provider keys (`SEC_USER_AGENT`,
+`FRED_API_KEY`, `STOOQ_API_KEY`) belong to the API's own `.env` on the
+machine that runs it, never to Vercel.

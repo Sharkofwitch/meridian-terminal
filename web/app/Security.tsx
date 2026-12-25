@@ -11,6 +11,7 @@ import { useMarket, value } from "../lib/useMarket";
 import { commandHref, companyMatch, functions } from "./commands";
 import { Fundamentals } from "./Fundamentals";
 import { Panel } from "./Panel";
+import { WatchToggle } from "./Watchlist";
 
 type Schema = components["schemas"];
 const PriceChart = dynamic(() => import("./PriceChart"), {
@@ -100,7 +101,10 @@ export function Security({ symbol }: { symbol: string }) {
     <div className="security">
       <div className="page-title">
         <h1><code>{symbol}</code> {listing?.name ?? value(fundamentals)?.name}</h1>
-        <Link href="/">Back to dashboard</Link>
+        <span className="security-actions">
+          <WatchToggle symbol={symbol} />
+          <Link href="/">Back to dashboard</Link>
+        </span>
       </div>
       <Panel title="Quote" state={quote} summary>
         {(reading) => <QuoteLine quote={reading} />}

@@ -1,11 +1,13 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. Look up a company, inspect a delayed quote,
-compare price and volume on a candlestick chart, and check financial
-statements and ratios against SEC filings. The dashboard and `HELP`
-directory also link to the other functions, which
-explain what is missing until their [roadmap](docs/roadmap.md) slices.
+design language. Display only. The dashboard opens with the session
+strip — Tokyo, Frankfurt, London and New York regular hours as a
+24-hour band on your local day — and your watchlist. Look up a company,
+inspect a delayed quote, compare price and volume on a candlestick
+chart, and check financial statements and ratios against SEC filings.
+The `HELP` directory also links to the other functions, which explain
+what is missing until their [roadmap](docs/roadmap.md) slices.
 
 ## Quickstart
 
@@ -26,7 +28,27 @@ changing it. Without a contact the panel explains how to configure one.
 
 `/` or `Ctrl+K` focuses the command bar. Enter `AAPL`, `MSFT`, `SAP.DE`
 or `^GSPC`, or type `Apple` and select a listing with the arrow keys
-and Enter. `HELP` opens the directory; `?` shows shortcuts.
+and Enter. `HELP` opens the directory; `?` shows shortcuts. `g d`,
+`g w` and `g m` jump to dashboard, watchlist and macro.
+
+The **session strip** shows regular Monday–Friday hours (Tokyo
+09:00–11:30 and 12:30–15:30, Frankfurt/Xetra 09:00–17:30, London
+08:00–16:30, New York 09:30–16:00, each in exchange-local time) drawn
+on your local day, with open sessions in sage and the red point at now.
+It is daylight-saving correct, and it says in its header what it does
+not know: holidays and early closes are not included.
+
+The **watchlist** (`WATCH`, or the dashboard panel) holds up to 50
+tickers in this browser's local storage — nothing is uploaded. Add a
+ticker in the panel or with **Add to watchlist** on a security page,
+reorder with the ↑/↓ buttons, remove with ×; every control is reachable
+by Tab. Each row shows the delayed price, day change and a one-month
+sparkline from real daily closes, with source and timestamp per row,
+and refreshes while the panel is visible. A stale row mutes and says
+since when; a dead source errors in its row only. **Export JSON**
+downloads `meridian-watchlist.json`; **Import JSON** validates the
+whole file before replacing the list, so a bad file changes nothing.
+The list survives reloads; clearing site data or **Clear** removes it.
 
 Use `1`–`7` for **1D, 1W, 1M, 6M, 1Y, 5Y, MAX**. Toggle SMA 50/200,
 EMA 20, RSI 14 and MACD with the buttons. Hover or tap a candle to see
@@ -109,6 +131,18 @@ and indicators. With a contact configured, the script also resolves
 Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
 exercises the histories and formulas for the three example issuers and
 the coverage state for `SAP.DE`. Screenshots go to `web/test-results/`.
+
+## Hosting (prepared, not deployed)
+
+Local-first is the product; nothing here is deployed. The web app is
+ready for Vercel when the API is reachable over HTTPS: import this
+repository, set **Root Directory** to `web/`, keep the Next.js preset
+defaults, and set one server-only environment variable, `API_URL`, to
+the data service's HTTPS address (template: `web/.env.example`).
+Provider keys stay in the API's own `.env` on the machine that runs it
+— never in Vercel. Until then a deployment would only show the designed
+"cannot reach the data service" states. Details:
+[docs/architecture.md](docs/architecture.md#deployment-notes).
 
 ## Architecture in one paragraph
 

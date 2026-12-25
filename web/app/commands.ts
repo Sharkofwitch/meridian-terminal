@@ -1,4 +1,7 @@
 import type { components } from "../lib/api";
+import { symbolPattern } from "../lib/symbol";
+
+export { symbolPattern };
 
 export const functions = [
   { code: "DASH", label: "Dashboard" },
@@ -19,6 +22,7 @@ export const shortcuts = [
   ["g d", "Dashboard"],
   ["g w", "Watchlist"],
   ["g m", "Macro"],
+  ["Tab", "Watchlist: reach Add, Move, Remove, Export, Import"],
   ["?", "Show shortcuts"],
   ["Esc", "Close, blur or return to dashboard"],
 ] as const;
@@ -27,8 +31,6 @@ export function commandHref(input: string) {
   const command = input.trim().toUpperCase();
   return command === "DASH" ? "/" : `/?cmd=${encodeURIComponent(command)}`;
 }
-
-export const symbolPattern = /^\^?[A-Z0-9][A-Z0-9.-]{0,18}(?:=[A-Z])?$/;
 
 export function companyMatch(input: string, matches: components["schemas"]["Security"][]) {
   const term = input.trim().toUpperCase();
