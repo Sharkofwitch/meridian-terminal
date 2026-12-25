@@ -89,7 +89,7 @@ class Fundamentals:
             ratios=ratios(
                 filings.annual,
                 quote.data.price if quote and not note else None,
-                filings.splitPeriodEnd,
+                filings.splitPeriodEnds,
             ),
         )
         return MarketResponse[CompanyFacts](

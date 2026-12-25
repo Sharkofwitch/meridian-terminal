@@ -132,8 +132,8 @@ export interface components {
             annual: components["schemas"]["Statement"][];
             /** Quarterly */
             quarterly: components["schemas"]["Statement"][];
-            /** Splitperiodend */
-            splitPeriodEnd?: string | null;
+            /** Splitperiodends */
+            splitPeriodEnds: string[];
             /**
              * Asof
              * Format: date

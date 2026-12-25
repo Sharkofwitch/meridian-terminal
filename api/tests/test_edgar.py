@@ -34,7 +34,7 @@ def test_recorded_company_facts(ticker: str) -> None:
         assert year.shares == (7_040 - 2_738) * 1e6
     else:
         assert year.capex == 6_042e6
-        assert saved.splitPeriodEnd == date(2024, 6, 30)
+        assert saved.splitPeriodEnds == [date(2021, 7, 19), date(2024, 6, 30)]
 
 
 def filing(

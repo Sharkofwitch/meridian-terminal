@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date
 from itertools import pairwise
 from math import isfinite
@@ -34,7 +35,7 @@ def _growth(latest: Amount, base: Amount) -> Amount:
 
 
 def ratios(
-    annual: list[Statement], price: Amount, split: date | None = None
+    annual: list[Statement], price: Amount, splits: Sequence[date] = ()
 ) -> dict[str, Ratio]:
     """Newest FY first. Inputs are in dollars, shares and dollars per share."""
     if not annual:
@@ -49,7 +50,7 @@ def ratios(
     base = annual[5] if consecutive >= 6 else None
 
     split_note = None
-    if split and split > fy.end:
+    if any(split > fy.end for split in splits):
         price = None
         split_note = "A stock split after year-end changed the price basis."
     cap = price * fy.shares if price and fy.shares and fy.shares > 0 else None
@@ -169,8 +170,7 @@ def ratios(
         mixed = (
             label == "EPS"
             and base is not None
-            and split is not None
-            and base.end < split <= fy.end
+            and any(base.end < split <= fy.end for split in splits)
         )
         add(
             f"{label} CAGR",

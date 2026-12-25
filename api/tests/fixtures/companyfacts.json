@@ -24,6 +24,7 @@
   }}},
   "NVDA": {"cik": 1045810, "entityName": "NVIDIA CORP", "facts": {"us-gaap": {
     "PaymentsToAcquireProductiveAssets": {"units":{"USD":[{"start":"2025-01-27","end":"2026-01-25","val":6042000000,"accn":"0001045810-26-000021","fy":2026,"fp":"FY","form":"10-K","filed":"2026-02-25","frame":"CY2025"}]}},
-    "StockholdersEquityNoteStockSplitConversionRatio1": {"units":{"pure":[{"start":"2024-06-01","end":"2024-06-30","val":10,"accn":"0001045810-25-000116","fy":2026,"fp":"Q1","form":"10-Q","filed":"2025-05-28","frame":"CY2024Q2I"}]}}
+    "StockholdersEquityNoteStockSplitConversionRatio1": {"units":{"pure":[{"end":"2021-07-19","val":4,"accn":"0001045810-22-000036","fy":2022,"fp":"FY","form":"10-K","filed":"2022-03-18"},
+      {"start":"2024-06-01","end":"2024-06-30","val":10,"accn":"0001045810-25-000116","fy":2026,"fp":"Q1","form":"10-Q","filed":"2025-05-28","frame":"CY2024Q2I"}]}}
   }}}
 }

@@ -11,6 +11,7 @@ const annual = Array.from({ length: 6 }, (_, index): Schema["Statement"] => ({
 }));
 const data: Schema["CompanyFacts"] = {
   source, asOf, symbol: "TEST", cik: "0000000001", name: "Test issuer", annual,
+  splitPeriodEnds: ["2021-07-19", "2024-06-30"],
   quarterly: [{ ...annual[0], start: "2025-10-01", period: "Q4", revenue: 301e6,
     eps: null, derived: ["revenue"] }],
   quote: null, valuationNote: "Quote unavailable.",
@@ -60,6 +61,7 @@ test("filings work without prices; discrete quarters and formulas are keyboard a
   await expect(statements.getByRole("table", { name: "Income statement" })).toContainText("1,200");
   await expect(statements.getByRole("table", { name: "Balance sheet" })).toContainText("45");
   await expect(statements.getByRole("table", { name: "Cash flow" })).toContainText("21");
+  await expect(statements).toContainText("Stock split reported.");
   if (isMobile) {
     await page.setViewportSize({ width: 320, height: 640 });
     const clipped = await statements.locator("th, td").evaluateAll(cells =>

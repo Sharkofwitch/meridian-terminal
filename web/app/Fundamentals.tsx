@@ -69,7 +69,7 @@ function Statements({ facts }: { facts: Facts }) {
       ) : (
         <>
           <p className={styles.note}>USD and shares in millions · EPS in USD · — unavailable</p>
-          {facts.splitPeriodEnd && facts.splitPeriodEnd > series[series.length - 1].end &&
+          {facts.splitPeriodEnds.some(end => end > series[series.length - 1].end) &&
             <p className={styles.note}>Stock split reported. EPS and shares use each filing’s original basis.</p>}
           {periods.some(p => p.derived?.length) &&
             <p className={styles.note}>* Calculated by subtracting the prior quarter’s year-to-date total.</p>}

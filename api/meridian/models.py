@@ -157,7 +157,7 @@ class Filings(BaseModel):
     name: str = Field(min_length=1)
     annual: list[Statement]
     quarterly: list[Statement]
-    splitPeriodEnd: date | None = None
+    splitPeriodEnds: list[date]
     asOf: date
     source: str
 

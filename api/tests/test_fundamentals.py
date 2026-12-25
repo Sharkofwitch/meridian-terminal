@@ -72,6 +72,7 @@ class Issuers:
             asOf=statement.filed,
             annual=[statement],
             quarterly=[],
+            splitPeriodEnds=[],
         )
 
 

@@ -126,9 +126,10 @@ on the original filing basis; split detection depends on SEC disclosures.
 | Revenue and diluted EPS CAGR | (Latest ÷ five years earlier) raised to 1/5, minus one |
 
 Denominators and both balances for averages must be positive. Growth
-requires six consecutive years with positive endpoints; EPS growth is
-withheld across a reported stock split. Missing results retain the
-formula and explain what is needed.
+requires six consecutive years with positive endpoints. Any reported
+split between those endpoints makes as-filed EPS growth unavailable,
+even if another split occurs after year-end. Missing results retain
+the formula and explain what is needed.
 
 ## 4. FRED — macro series
 

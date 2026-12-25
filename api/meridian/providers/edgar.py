@@ -266,13 +266,12 @@ def parse_facts(cik: int, data: dict[str, Any]) -> Filings:
         source=SOURCE,
         annual=list(reversed(annual[-6:])),
         quarterly=list(reversed(quarterly[-24:])),
-        splitPeriodEnd=max(
-            (
+        splitPeriodEnds=sorted(
+            {
                 date.fromisoformat(r["end"])
                 for r in splits.get("pure", [])
                 if r["val"] != 1 and r["form"] in ("10-K", "10-Q", "10-K/A", "10-Q/A")
-            ),
-            default=None,
+            }
         ),
         asOf=max(item.filed for item in annual + quarterly),
     )

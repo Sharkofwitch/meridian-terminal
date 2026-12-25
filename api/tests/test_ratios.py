@@ -107,7 +107,7 @@ def test_zero_and_negative_results_are_meaningful() -> None:
 
 
 def test_do_not_compare_eps_across_a_split_on_as_filed_basis() -> None:
-    result = ratios(annual, 30, date(2024, 6, 30))
+    result = ratios(annual, 30, [date(2024, 6, 30)])
     assert result["EPS CAGR"].value is None and "split" in (
         result["EPS CAGR"].reason or ""
     )
@@ -115,7 +115,14 @@ def test_do_not_compare_eps_across_a_split_on_as_filed_basis() -> None:
 
 
 def test_split_after_year_end_precludes_using_current_prices() -> None:
-    result = ratios(annual, 30, date(2026, 1, 15))
+    result = ratios(annual, 30, [date(2026, 1, 15)])
     for metric in ("P/E", "P/S", "EV/EBITDA", "FCF yield"):
         assert result[metric].value is None and "split" in (result[metric].reason or "")
     assert result["Net margin"].value == 12
+    assert result["EPS CAGR"].value == pytest.approx(5.9223841)
+
+
+def test_post_year_end_split_does_not_hide_an_earlier_split() -> None:
+    result = ratios(annual, 30, [date(2021, 7, 19), date(2026, 1, 15)])
+    assert result["P/E"].value is None and result["EPS CAGR"].value is None
+    assert result["Revenue CAGR"].value == pytest.approx(14.8698355)
