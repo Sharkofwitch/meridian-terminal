@@ -2,9 +2,9 @@
 
 Runbook for the Meridian FastAPI service on Jakob's szark-iMac. The API runs
 in Docker with a SQLite cache on the `market-data` named volume and is
-reached over HTTPS through **Cloudflare Tunnel** (confirmed for this
-homelab). The web frontend stays local for now; a later Vercel frontend will
-use the same `API_URL` + `API_SHARED_SECRET` contract.
+reached over HTTPS through **Cloudflare Tunnel**. The web frontend stays
+local for now; a later Vercel frontend will use the same `API_URL` +
+`API_SHARED_SECRET` contract.
 
 ## Contract
 
@@ -44,8 +44,8 @@ use the same `API_URL` + `API_SHARED_SECRET` contract.
 3. `SEC_USER_AGENT`: `"meridian-terminal <your real contact email>"` for
    EDGAR filings. Optional; missing leaves fundamentals in their designed
    configuration state.
-4. Cloudflare Tunnel already runs on the homelab (confirmed). Choose one
-   wiring below.
+4. Choose one Cloudflare Tunnel wiring below: a Compose-managed connector
+   or an existing host connector.
 
 ### Tunnel wiring A — Compose-managed connector
 
@@ -70,12 +70,12 @@ already serves other host services on this tunnel.
    Add `web` to the command (or run `docker compose --profile tunnel up -d
    --build`) only if the web container is wanted on the same machine.
 
-### Tunnel wiring B — reuse the existing host connector
+### Tunnel wiring B — reuse an existing host connector
 
-If the existing Cloudflare Tunnel runs on the host and already routes Immich
-and matrix-synapse, point its ingress at this API and do **not** start the
-Compose `cloudflared` profile (a second connector on the same tunnel would
-receive traffic for hostnames it cannot reach from the Compose network).
+If a Cloudflare Tunnel connector already runs on the host for other services,
+point its ingress at this API and do **not** start the Compose `cloudflared`
+profile (a second connector on the same tunnel would receive traffic for
+hostnames it cannot reach from the Compose network).
 
 Add a hostname route (dashboard Public Hostname or local `config.yml`
 ingress) whose service is `http://127.0.0.1:8000`, then start only the API:
@@ -90,7 +90,7 @@ For a local `config.yml`, the entry is:
 ingress:
   - hostname: meridian-api.example.com
     service: http://127.0.0.1:8000
-  # existing routes for Immich / matrix-synapse stay above or below
+  # existing host routes stay above or below
   - service: http_status:404
 ```
 
@@ -154,15 +154,17 @@ docker compose exec api rm /app/data/backup.sqlite
 ```
 
 Backups are local cache snapshots (gitignored `*.sqlite`); keep them off
-the public internet. To restore while the API is stopped:
+the public internet. To restore while the API is stopped, mount the backup
+file read-only into a one-off container that shares the `market-data`
+volume and copy it back with SQLite's backup API:
 
 ```sh
 docker compose stop api
-docker compose cp ./market-backup-YYYY-MM-DD.sqlite api:/app/data/restore.sqlite
-docker compose run --rm api .venv/bin/python -c \
-  "import sqlite3; s=sqlite3.connect('/app/data/restore.sqlite'); d=sqlite3.connect('/app/data/market.sqlite'); s.backup(d); d.close(); s.close()"
+docker compose run --rm --no-deps \
+  -v "$PWD/market-backup-YYYY-MM-DD.sqlite:/restore.sqlite:ro" \
+  api .venv/bin/python -c \
+  "import sqlite3; s=sqlite3.connect('/restore.sqlite'); d=sqlite3.connect('/app/data/market.sqlite'); s.backup(d); d.close(); s.close()"
 docker compose start api
-docker compose exec api rm /app/data/restore.sqlite
 ```
 
 The named volume `market-data` is what persists; deleting containers does
