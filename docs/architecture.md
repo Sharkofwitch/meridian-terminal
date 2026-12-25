@@ -200,4 +200,3 @@ user controls (home server/VPS) behind HTTPS + a shared secret header;
 watchlist/portfolio data stays in the browser's local storage or the local
 SQLite, never in a third-party cloud by default. Public multi-user hosting
 is explicitly out of scope (data licensing, see README honest limits).
-

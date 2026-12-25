@@ -626,3 +626,79 @@ test("cold offline: one wording, one retry, the known name stays", async ({ page
   expect(text).not.toContain("History unavailable");
   await expect(row.getByRole("button", { name: "Retry" })).toHaveCount(1);
 });
+
+test("blocked storage reads render designed states on watchlist and dashboard", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      if (key.startsWith("meridian.")) throw new DOMException("blocked", "SecurityError");
+      return original.call(this, key);
+    };
+  });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(page.getByRole("region", { name: "Sessions" })).toBeVisible();
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+});
+
+test("a throwing localStorage getter renders designed states", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() { throw new DOMException("blocked", "SecurityError"); },
+    });
+  });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(page.getByRole("region", { name: "Sessions" })).toBeVisible();
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+});
+
+test("clear and remove prune the name cache to current symbols", async ({ page }) => {
+  await seedWatchlist(page, ["AAPL", "MSFT"], { AAPL: "Apple Inc.", MSFT: "Microsoft", OLD: "Gone" });
+  await mockMarket(page, { AAPL: 200, MSFT: 400 });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row")).toHaveCount(2);
+  const names = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("meridian.watchlist.names.v1") ?? "null"));
+  await expect.poll(names).toEqual({ AAPL: "AAPL instrument", MSFT: "MSFT instrument" });
+  await page.getByRole("button", { name: "Remove MSFT from watchlist" }).click();
+  await expect.poll(names).toEqual({ AAPL: "AAPL instrument" });
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm clear" }).click();
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await expect.poll(names).toEqual({});
+});
+
+test("50 offline rows announce one summary, not fifty alerts", async ({ page }) => {
+  await seedWatchlist(page, Array.from({ length: 50 }, (_, i) => `T${i}`));
+  await page.route(/\/api\/(quotes|bars)\?/, (route) => route.abort());
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row")).toHaveCount(50);
+  await expect(page.locator(".watch-row").first()).toContainText("Cannot reach the data service.");
+  const panel = page.getByRole("region", { name: "Watchlist" });
+  await expect(panel.getByRole("alert")).toHaveCount(1);
+  await expect(panel.getByRole("alert")).toContainText("50");
+  await expect(panel.locator(".watch-list [role='alert'], .watch-list [role='status']")).toHaveCount(0);
+});
+
+test("unknown ticker and history-only failure announce in the summary", async ({ page }) => {
+  await seedWatchlist(page, ["AAPL", "NOPE"]);
+  await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      symbol === "AAPL" ? quote(symbol, 200) : failure(symbol))),
+  }));
+  await page.route(/\/api\/bars\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) => failure(symbol))),
+  }));
+  await page.goto("/?cmd=WATCH");
+  const panel = page.getByRole("region", { name: "Watchlist" });
+  // AAPL's quote loaded but its history failed; NOPE failed outright.
+  await expect(panel.getByRole("alert")).toHaveCount(1);
+  await expect(panel.getByRole("alert")).toContainText("2 of 2 rows could not load fully");
+});

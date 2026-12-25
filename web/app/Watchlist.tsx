@@ -114,7 +114,7 @@ function WatchlistRow({ entry, data, knownName, first, last, onMove, onRemove, o
             )}
           </>
         ) : quote ? (
-          <span role="alert">{quote.status !== "ok" ? quote.reason : ""}</span>
+          <span>{quote.status !== "ok" ? quote.reason : ""}</span>
         ) : (
           <span>Loading…</span>
         )}
@@ -139,13 +139,13 @@ function WatchlistRow({ entry, data, knownName, first, last, onMove, onRemove, o
           </>
         ) : null}
         {staleState && (
-          <span role="status">
+          <span>
             {" "}· Stale since <time dateTime={staleState.staleSince}>{stamp(staleState.staleSince)}</time>.{" "}
             {staleState.reason}
           </span>
         )}
         {historyReason && !sameFailure && (
-          <span role="alert">{" "}· History unavailable: {historyReason}</span>
+          <span>{" "}· History unavailable: {historyReason}</span>
         )}
         {canRetry && (
           <button className="retry-link" onClick={() => onRetry(symbol)}>Retry</button>
@@ -183,7 +183,13 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
   // rows. A cache, not user data: losing it loses nothing but the name.
   const storedNamesJson = useSyncExternalStore(
     () => () => {},
-    () => localStorage.getItem(NAMES_KEY) ?? "{}",
+    () => {
+      try {
+        return localStorage.getItem(NAMES_KEY) ?? "{}";
+      } catch {
+        return "{}"; // blocked storage: the cache simply does not exist
+      }
+    },
     () => "{}",
   );
   const knownNames = useMemo(() => {
@@ -196,6 +202,12 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
         ) as Record<string, string>;
       }
     } catch { /* names are a cache */ }
+    // Prune to the current list: Clear empties the cache with the
+    // list, and removed symbols do not accumulate names forever.
+    const current = entries === null ? null : new Set(entries.map((e) => e.symbol));
+    if (current) {
+      stored = Object.fromEntries(Object.entries(stored).filter(([symbol]) => current.has(symbol)));
+    }
     const learned = Object.fromEntries(
       Object.entries(rows).flatMap(([symbol, row]) => {
         const name =
@@ -205,14 +217,15 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
       }),
     );
     return { ...stored, ...learned };
-  }, [storedNamesJson, rows]);
+  }, [storedNamesJson, rows, entries]);
   useEffect(() => {
+    if (entries === null) return; // not read yet; do not prune blind
     try {
       if (JSON.stringify(knownNames) !== storedNamesJson) {
         localStorage.setItem(NAMES_KEY, JSON.stringify(knownNames));
       }
     } catch { /* cache */ }
-  }, [knownNames, storedNamesJson]);
+  }, [knownNames, storedNamesJson, entries]);
   const [input, setInput] = useState("");
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
@@ -362,6 +375,22 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
     </div>
   );
 
+  // One announcement for the whole list, not one per row: fifty
+  // identical alerts are noise, a count is information.
+  // Announce once the whole list has settled, not per arriving chunk:
+  // a count that mutates 10 -> 20 -> 50 re-announces assertively.
+  const settled = (entries ?? []).every((entry) => rows[entry.symbol]?.quote);
+  const failedRows = !settled ? 0 : (entries ?? []).filter((entry) => {
+    const row = rows[entry.symbol];
+    const quoteFailed = row?.quote?.status === "error" || row?.quote?.status === "empty";
+    const historyFailed = row?.history?.status === "error" || row?.history?.status === "empty";
+    return quoteFailed || historyFailed;
+  }).length;
+  const staleRows = !settled ? 0 : (entries ?? []).filter((entry) => {
+    const row = rows[entry.symbol];
+    return row?.quote?.status === "stale" || row?.history?.status === "stale";
+  }).length;
+
   return (
     <Panel
       title="Watchlist"
@@ -375,6 +404,18 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
       {(list) =>
         list.length ? (
           <>
+            {failedRows > 0 && (
+              <p className="watch-notice" role="alert">
+                {failedRows} of {list.length} {list.length === 1 ? "row" : "rows"} could not load fully;
+                the reason is shown in each row.
+              </p>
+            )}
+            {staleRows > 0 && (
+              <p className="watch-notice" role="status">
+                {staleRows} of {list.length} {list.length === 1 ? "row is" : "rows are"} stale;
+                last readings are kept and labelled per row.
+              </p>
+            )}
             <ol className="watch-list">
               {list.map((entry, index) => (
                 <WatchlistRow
