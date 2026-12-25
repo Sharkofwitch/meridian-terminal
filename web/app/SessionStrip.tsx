@@ -60,7 +60,7 @@ export function SessionStrip() {
     >
       {(list) => (
         <div className="session-strip">
-          <p className="sr-only" role="status">
+          <p className="sr-only">
             Now {yourTime} your time.{" "}
             {openCities.length ? `Open now: ${openCities.join(", ")}.` : "No listed session is open now."}
           </p>

@@ -123,6 +123,11 @@ test("watchlist: add, reorder, reload, export, wipe, import, remove — by keybo
   expect(JSON.parse(exported).entries.map((entry: { symbol: string }) => entry.symbol))
     .toEqual(["AAPL", "MSFT", "SAP.DE"]);
 
+  // Cancelling the clear hands focus back to the add field, not the body.
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(add).toBeFocused();
+  await expect.poll(() => rowSymbols(page)).toEqual(["AAPL", "MSFT", "SAP.DE"]);
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await page.getByRole("button", { name: "Confirm clear" }).click();
   await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
@@ -195,6 +200,46 @@ test("stale rows mute with a reason; a dead source errors per row and recovers",
   await expect(downRow).toHaveAttribute("data-status", "ok");
 });
 
+test("quote ok but history down: reason and retry in the row, then it recovers itself", async ({ page }) => {
+  let recover = false;
+  await page.route("**/api/quote/NOBARS*", (route) => route.fulfill({ json: quote("NOBARS", 60) }));
+  await page.route("**/api/bars/NOBARS*", (route) => recover
+    ? route.fulfill({ json: history("NOBARS", 60) })
+    : route.fulfill({
+        status: 503,
+        json: { ...stamp, error: { code: "service_unavailable", message: "History source offline." } },
+      }));
+  await page.route("**/api/quote/NOHIST*", (route) => route.fulfill({ json: quote("NOHIST", 30) }));
+  await page.route("**/api/bars/NOHIST*", (route) => route.fulfill({
+    status: 404,
+    json: { ...stamp, error: { code: "not_found", message: "No history found for NOHIST." } },
+  }));
+  await page.clock.install({ time: new Date("2026-01-05T14:45:00Z") });
+  await page.goto("/?cmd=WATCH");
+  const add = page.getByLabel("Add ticker");
+  for (const symbol of ["NOBARS", "NOHIST"]) {
+    await add.fill(symbol);
+    await add.press("Enter");
+  }
+  // The price stands; the dead history names its reason and offers Retry.
+  const noBars = page.locator(".watch-row", { hasText: "NOBARS" });
+  await expect(noBars).toContainText("60.00");
+  await expect(noBars).toContainText("History unavailable");
+  await expect(noBars).toContainText("History source offline.");
+  await expect(noBars.getByRole("button", { name: "Retry" })).toBeVisible();
+  // Empty history names its reason too, without a retry that cannot help.
+  const noHist = page.locator(".watch-row", { hasText: "NOHIST" });
+  await expect(noHist).toContainText("30.00");
+  await expect(noHist).toContainText("No history found for NOHIST.");
+  await expect(noHist.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  // A refresh is scheduled even without pressing Retry.
+  recover = true;
+  await page.clock.fastForward(61_000);
+  await expect(noBars.getByRole("img", { name: /NOBARS one-month closes/ })).toBeVisible();
+  await expect(noBars).not.toContainText("History unavailable");
+});
+
 test("session strip: open sessions in sage, one red now-dot, honest limits", async ({ page }, info) => {
   await page.clock.setFixedTime(new Date("2026-01-05T14:45:00Z")); // Mon 15:45 Berlin
   await page.goto("/");
@@ -217,9 +262,32 @@ test("session strip: open sessions in sage, one red now-dot, honest limits", asy
   await expect(strip.locator(".session-row", { hasText: "Frankfurt" }))
     .toContainText("closes 17:30 Frankfurt time");
   await expect(strip.locator(".session-now-dot")).toHaveCount(1);
-  // The now-dot is the only red dot: the brand dot yields on this view.
+  // The now-dot is the only red point in the view: the brand dot yields,
+  // and the per-row now-lines are muted, not signal red.
   expect(await page.evaluate(() =>
     getComputedStyle(document.querySelector(".brand")!, "::after").display)).toBe("none");
+  const colours = await strip.evaluate((root) => {
+    const bg = (el: Element | null) => (el ? getComputedStyle(el).backgroundColor : "");
+    const dot = bg(root.querySelector(".session-now-dot"));
+    const lines = [...root.querySelectorAll(".session-now-line")].map(bg);
+    const muted = getComputedStyle(root.querySelector(".session-place span")!).color;
+    const segment = (city: string) => bg(
+      [...root.querySelectorAll(".session-row")]
+        .find((row) => row.textContent?.includes(city))
+        ?.querySelector(".session-band i") ?? null,
+    );
+    const signalCount = [...root.querySelectorAll("*")].filter((el) => bg(el) === dot).length;
+    return { dot, lines, muted, signalCount, tokyo: segment("Tokyo"), frankfurt: segment("Frankfurt") };
+  });
+  expect(colours.signalCount).toBe(1);
+  expect(colours.lines).toHaveLength(4);
+  expect(colours.lines.every((line) => line === colours.muted)).toBe(true);
+  // Closed sessions mute their band segments toward ink-muted; open stays sage.
+  expect(colours.tokyo).toBe(colours.muted);
+  expect(colours.frankfurt).not.toBe(colours.muted);
+  // The screen-reader summary is not a live region: no per-minute announcements.
+  await expect(strip.locator(".sr-only")).not.toHaveAttribute("role", "status");
+  await expect(strip.getByRole("status")).toHaveCount(0);
   await capture(page, info, "dashboard-sessions");
 
   // Saturday: every session is at the weekend, next opens are Monday.
@@ -230,6 +298,19 @@ test("session strip: open sessions in sage, one red now-dot, honest limits", asy
   }
   await expect(strip.locator(".session-row", { hasText: "New York" }))
     .toContainText("opens Mon 5 Jan, 09:30 New York time");
+  // Weekend bands mute toward ink-muted: segments where the viewer's day
+  // has any, and the band track itself in every row.
+  const weekend = await strip.evaluate((root) => ({
+    muted: getComputedStyle(root.querySelector(".session-place span")!).color,
+    line: getComputedStyle(root.querySelectorAll(".session-row")[1]).borderTopColor,
+    segments: [...root.querySelectorAll(".session-band i")]
+      .map((el) => getComputedStyle(el).backgroundColor),
+    tracks: [...root.querySelectorAll(".session-band")]
+      .map((el) => getComputedStyle(el).backgroundColor),
+  }));
+  expect(weekend.segments.every((segment) => segment === weekend.muted)).toBe(true);
+  expect(weekend.tracks).toHaveLength(4);
+  expect(weekend.tracks.every((track) => track === weekend.line)).toBe(true);
 });
 
 test("a security can join and leave the watchlist from its own page", async ({ page }) => {

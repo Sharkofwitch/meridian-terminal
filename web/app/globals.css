@@ -272,12 +272,16 @@ body:has(.session-strip) .brand::after { display: none; }
   background: var(--sage); opacity: .45;
 }
 .session-band i[data-active] { background: var(--sage-deep); opacity: 1; }
-.session-row[data-status=weekend] .session-band,
 .session-row[data-status=closed] .session-place,
 .session-row[data-status=weekend] .session-place { color: var(--ink-muted); }
+.session-row[data-status=closed] .session-band,
+.session-row[data-status=weekend] .session-band { background: var(--line); }
+.session-row[data-status=closed] .session-band i,
+.session-row[data-status=weekend] .session-band i { background: var(--ink-muted); }
+/* Muted: the axis dot is the view's one red point. */
 .session-now-line {
   position: absolute; top: 0; bottom: 0; width: 1px;
-  background: var(--signal); opacity: .65;
+  background: var(--ink-muted); opacity: .55;
 }
 .session-status {
   display: flex; align-items: baseline; gap: 8px; justify-content: flex-end;

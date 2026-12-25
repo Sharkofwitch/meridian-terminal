@@ -136,7 +136,10 @@ function WatchlistRow({ entry, first, last, onMove, onRemove }: RowProps) {
             <button className="retry-link" onClick={retry}>Retry</button>
           </span>
         )}
-        {quote?.status === "error" && (
+        {history && !series && (history.status === "error" || history.status === "empty") && (
+          <span role="alert">{" "}· History unavailable: {history.reason}</span>
+        )}
+        {!staleState && (quote?.status === "error" || history?.status === "error") && (
           <button className="retry-link" onClick={retry}>Retry</button>
         )}
       </p>
@@ -266,7 +269,15 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
               >
                 Confirm clear
               </button>
-              <button className="action" onClick={() => setConfirmClear(false)}>Cancel</button>
+              <button
+                className="action"
+                onClick={() => {
+                  setConfirmClear(false);
+                  addInput.current?.focus();
+                }}
+              >
+                Cancel
+              </button>
             </>
           ) : (
             <button className="action" onClick={() => setConfirmClear(true)} disabled={!entries?.length}>
