@@ -44,9 +44,11 @@ ticker in the panel or with **Add to watchlist** on a security page,
 reorder with the ↑/↓ buttons, remove with ×; every control is reachable
 by Tab. Each row shows the delayed price, day change and a one-month
 sparkline from real daily closes, with source and timestamp per row,
-and refreshes in batches while the panel is visible (quotes at
-most once a minute, sparklines every 15 minutes). A stale row mutes and says
-since when; a dead source errors in its row only. **Export JSON**
+and refreshes in batches while the panel is visible (quotes once a
+minute, sparklines every 15 minutes; a stale or failed reading retries
+after a minute, and a chunk already refreshing is re-read once with
+`wait=true`). A stale row mutes and says since when; a dead source
+errors in its row only. **Export JSON**
 downloads `meridian-watchlist.json`; **Import JSON** validates the
 whole file before replacing the list, so a bad file changes nothing.
 The list survives reloads; clearing site data or **Clear** removes it.

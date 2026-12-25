@@ -49,6 +49,10 @@ button, [role=option] { cursor: pointer; }
 svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
 code { font: 500 13px ui-monospace, monospace; }
 kbd { font: 500 12px "Inter Variable", sans-serif; }
+/* Separate rule, as for body above: the font shorthand in the code/kbd
+   rules resets font-variant-numeric, so tabular figures are restated
+   after it instead of relying on inheritance. */
+code, kbd { font-variant-numeric: tabular-nums; }
 main, footer, .command-inner { width: var(--width); margin-inline: auto; }
 main { padding-top: 104px; }
 .command-bar {

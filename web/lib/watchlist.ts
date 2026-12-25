@@ -28,7 +28,14 @@ export function isInstant(value: unknown): value is string {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
   if (!match) return false;
   const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
-  if (hour > 23 || minute > 59 || second > 60) return false;
+  // Second 60 (a leap second) and offsets of a full day or more parse
+  // differently per engine; reject them by construction. The offset
+  // bound is a magnitude under 24 hours.
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  const zone = match[8];
+  if (zone !== "Z" && (Number(zone.slice(1, 3)) > 23 || Number(zone.slice(4, 6)) > 59)) {
+    return false;
+  }
   const date = new Date(Date.UTC(year, month - 1, day));
   return (
     date.getUTCFullYear() === year &&

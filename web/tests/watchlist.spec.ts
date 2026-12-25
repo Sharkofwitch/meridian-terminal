@@ -266,6 +266,38 @@ test("quote ok but history down: reason and retry in the row, then it recovers i
   await expect(noBars).not.toContainText("History unavailable");
 });
 
+test("stale history retries after a minute, not fifteen", async ({ page }) => {
+  let recover = false;
+  await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) => quote(symbol, 50))),
+  }));
+  await page.route(/\/api\/bars\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      recover
+        ? history(symbol, 50)
+        : {
+            ...history(symbol, 50), stale: true, refreshing: false,
+            expiresAt: asOf, reason: "History source offline.",
+          })),
+  }));
+  await page.clock.install({ time: new Date("2026-01-05T14:45:00Z") });
+  await page.goto("/?cmd=WATCH");
+  const add = page.getByLabel("Add ticker");
+  await add.fill("STALE");
+  await add.press("Enter");
+  const row = page.locator(".watch-row", { hasText: "STALE" });
+  await expect(row).toHaveAttribute("data-status", "stale");
+  await expect(row).toContainText("History source offline.");
+  await expect(row.getByRole("img", { name: /STALE one-month closes/ })).toBeVisible();
+
+  // The stale sparkline is due again on the retry cadence, so a source
+  // that comes back is picked up within a minute, not a quarter-hour.
+  recover = true;
+  await page.clock.fastForward(61_000);
+  await expect(row).toHaveAttribute("data-status", "ok");
+  await expect(row).not.toContainText("History source offline.");
+});
+
 test("session strip: open sessions in sage, one red now-dot, honest limits", async ({ page }, info) => {
   await page.clock.setFixedTime(new Date("2026-01-05T14:45:00Z")); // Mon 15:45 Berlin
   await page.goto("/");
@@ -377,11 +409,14 @@ test("850px and 320px: controls clickable, nothing overlaps or squeezes", async 
     return hit === button || button.contains(hit);
   })).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  // Figures are tabular in the rendered page, not just in the stylesheet.
+  // Figures are tabular in the rendered page, not just in the stylesheet —
+  // including code/kbd, whose font shorthand would reset the inheritance.
   expect(await page.evaluate(() => [
     getComputedStyle(document.body).fontVariantNumeric,
     getComputedStyle(document.querySelector(".watch-price strong")!).fontVariantNumeric,
-  ])).toEqual(["tabular-nums", "tabular-nums"]);
+    getComputedStyle(document.querySelector(".watch-symbol code")!).fontVariantNumeric,
+    getComputedStyle(document.querySelector("kbd")!).fontVariantNumeric,
+  ])).toEqual(["tabular-nums", "tabular-nums", "tabular-nums", "tabular-nums"]);
 
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 800 });
@@ -476,6 +511,107 @@ test("50 symbols refresh in batches, never a request per row", async ({ page }) 
   await expect.poll(() => counts.quotes).toBe(10);
   expect(counts.bars).toBe(5);
   expect(counts.single).toBe(0);
+});
+
+test("50 stale-refreshing symbols wait once per chunk, then retry on the minute", async ({ page }) => {
+  const symbols = Array.from({ length: 50 }, (_, i) => `T${i}`);
+  await seedWatchlist(page, symbols);
+  const counts = { quotes: 0, bars: 0, single: 0 };
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/quotes") counts.quotes++;
+    else if (url.pathname === "/api/bars") counts.bars++;
+    else if (/^\/api\/(quote|bars)\//.test(url.pathname)) counts.single++;
+  });
+  let recover = false;
+  const staleQuote = (symbol: string, wait: boolean) => recover
+    ? quote(symbol, 100)
+    : {
+        ...quote(symbol, 100), stale: true, refreshing: !wait,
+        expiresAt: asOf, reason: "Quote source still offline.",
+      };
+  const staleHistory = (symbol: string) => recover
+    ? history(symbol, 100)
+    : {
+        ...history(symbol, 100), stale: true, refreshing: true,
+        expiresAt: asOf, reason: "History refresh still running.",
+      };
+  await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map((symbol) =>
+      staleQuote(symbol, new URL(route.request().url()).searchParams.has("wait")))),
+  }));
+  await page.route(/\/api\/bars\?/, (route) => route.fulfill({
+    json: batch(batchSymbols(route.request().url()).map(staleHistory)),
+  }));
+  await page.clock.install({ time: new Date("2026-01-05T14:45:00Z") });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row")).toHaveCount(50);
+  // Each stale-refreshing chunk is re-read once with wait=true: at the
+  // cap that is five initial plus five follow-up requests per kind.
+  await expect.poll(() => counts).toEqual({ quotes: 10, bars: 10, single: 0 });
+  const first = page.locator(".watch-row").first();
+  await expect(first).toHaveAttribute("data-status", "stale");
+  await expect(first).toContainText("Quote source still offline.");
+
+  // Still stale after the wait: both kinds retry a minute later (the
+  // bars do not wait out the quarter-hour), five batches each.
+  recover = true;
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => counts).toEqual({ quotes: 15, bars: 15, single: 0 });
+  await expect(first).toHaveAttribute("data-status", "ok");
+});
+
+test("re-adding a removed symbol does not resurrect its old reading", async ({ page }) => {
+  let down = false;
+  await page.route(/\/api\/(quotes|bars)\?/, (route) => {
+    if (down) return route.abort();
+    const symbols = batchSymbols(route.request().url());
+    return route.fulfill({
+      json: batch(symbols.map((symbol) =>
+        route.request().url().includes("/quotes")
+          ? quote(symbol, 200)
+          : history(symbol, 200))),
+    });
+  });
+  await page.goto("/?cmd=WATCH");
+  const add = page.getByLabel("Add ticker");
+  await add.fill("AAPL");
+  await add.press("Enter");
+  const row = page.locator(".watch-row", { hasText: "AAPL" });
+  await expect(row).toContainText("200.00");
+  await page.getByRole("button", { name: "Remove AAPL from watchlist" }).click();
+  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+
+  // The source is down now: the re-added row must error, not present
+  // the removed reading as if it were current.
+  down = true;
+  await add.fill("AAPL");
+  await add.press("Enter");
+  await expect(row).toContainText("Cannot reach the data service.");
+  await expect(row).not.toContainText("200.00");
+});
+
+test("a clear that cannot be saved keeps its confirmation open", async ({ page }) => {
+  await seedWatchlist(page, ["AAPL"]);
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "meridian.watchlist.v1") {
+        throw new DOMException("quota", "QuotaExceededError");
+      }
+      return original.call(this, key, value);
+    };
+  });
+  await mockMarket(page, { AAPL: 200 });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row", { hasText: "AAPL" })).toContainText("200.00");
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm clear" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
+  // Nothing was cleared, so the confirmation stays for a retry instead
+  // of silently resetting as if the clear had happened.
+  await expect(page.getByRole("button", { name: "Confirm clear" })).toBeVisible();
+  await expect(page.locator(".watch-row", { hasText: "AAPL" })).toBeVisible();
 });
 
 test("cold offline: one wording, one retry, the known name stays", async ({ page }) => {

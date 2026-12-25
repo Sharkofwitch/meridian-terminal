@@ -26,7 +26,8 @@ const CHUNK = 10;
 /** data-sources.md budget: poll the watchlist at most once a minute. */
 const QUOTE_POLL_MS = 60_000;
 /** Daily closes move slowly and the API caches them for hours; the
- * sparkline refreshes on this cadence, or a minute after a failure. */
+ * sparkline refreshes on this cadence, or a minute after a failure or
+ * a stale reading. */
 const BARS_POLL_MS = 15 * 60_000;
 const RETRY_MS = 60_000;
 
@@ -71,10 +72,14 @@ function readingState<T>(reading: Reading<T>, retry: () => void): PanelState<T> 
 }
 
 /**
- * Watchlist readings through the batch endpoints: at the 50-symbol cap
- * a refresh cycle is five quote requests a minute plus five bars
- * requests a quarter-hour, never a request per row. Entries come back
- * in request order; a per-symbol failure is an entry, not the batch.
+ * Watchlist readings through the batch endpoints, never a request per
+ * row. At the 50-symbol cap a fresh cycle is five quote requests a
+ * minute plus five bars requests a quarter-hour. A chunk that answers
+ * stale-and-refreshing is re-read once with wait=true, so a stale cycle
+ * costs up to five initial plus five follow-up requests per kind
+ * (10 quotes + 10 bars at the cap); readings still stale after that
+ * retry a minute later, bars included. Entries come back in request
+ * order; a per-symbol failure is an entry, not the batch.
  */
 export function useWatchlistData(symbols: string[]) {
   const [rows, setRows] = useState<Record<string, RowData>>({});
@@ -97,8 +102,13 @@ export function useWatchlistData(symbols: string[]) {
               : readingState(item, retry);
           next[symbol] = { ...next[symbol], [kind]: state };
           if (kind === "history") {
-            const failed = "error" in item && item.error.code !== "not_found";
-            barsDue.current.set(symbol, Date.now() + (failed ? RETRY_MS : BARS_POLL_MS));
+            // A stale reading (with a reason, or still refreshing after
+            // the wait) is due again on the retry cadence, like a
+            // failure — not after the quarter-hour.
+            const retrySoon =
+              ("error" in item && item.error.code !== "not_found") ||
+              (!("error" in item) && item.stale);
+            barsDue.current.set(symbol, Date.now() + (retrySoon ? RETRY_MS : BARS_POLL_MS));
           }
         });
         return next;
@@ -178,7 +188,19 @@ export function useWatchlistData(symbols: string[]) {
   useEffect(() => {
     const current = symbolKey ? symbolKey.split("\n") : [];
     const added = current.filter((symbol) => !previousSymbols.current.includes(symbol));
+    const removed = previousSymbols.current.filter((symbol) => !current.includes(symbol));
     previousSymbols.current = current;
+    if (removed.length) {
+      // Drop the readings with the symbols: a re-added symbol reads
+      // afresh instead of resurrecting its old reading as current.
+      removed.forEach((symbol) => barsDue.current.delete(symbol));
+      setRows((previous) => {
+        if (!removed.some((symbol) => symbol in previous)) return previous;
+        const next = { ...previous };
+        removed.forEach((symbol) => delete next[symbol]);
+        return next;
+      });
+    }
     if (added.length) {
       lastQuotePoll.current = Date.now();
       void fetchKind("quote", added);

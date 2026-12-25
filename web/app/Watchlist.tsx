@@ -324,14 +324,16 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
                 className="action"
                 onClick={() => {
                   const reason = replace([]);
-                  setConfirmClear(false);
                   if (reason) {
+                    // Nothing was cleared; keep the confirmation open
+                    // for a retry instead of resetting as if it had.
                     setNotice(undefined);
                     setError(reason);
                   } else {
+                    setConfirmClear(false);
                     report("Watchlist cleared.");
+                    addInput.current?.focus();
                   }
-                  addInput.current?.focus();
                 }}
               >
                 Confirm clear
@@ -406,8 +408,9 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
               ))}
             </ol>
             <p className="watch-note">
-              Quotes refresh in batches while this panel is visible, at most once a
-              minute; sparklines every 15 minutes. Prices are delayed as labelled
+              Quotes refresh in batches while this panel is visible, once a
+              minute; sparklines every 15 minutes, sooner when a reading is
+              stale or failed. Prices are delayed as labelled
               per row; the list itself never leaves this browser.
             </p>
           </>

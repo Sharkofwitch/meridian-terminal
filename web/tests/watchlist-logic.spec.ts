@@ -79,6 +79,11 @@ test("import validation is strict and browser-independent", () => {
     [file({ version: 1, exportedAt: "2026-04-31T00:00:00.000Z", entries }), /exportedAt/],
     [file({ version: 1, entries }), /exportedAt/],
     [file({ version: 1, exportedAt: "yesterday", entries }), /exportedAt/],
+    // A leap second and out-of-range UTC offsets parse differently per
+    // engine; the format rejects them outright instead.
+    [file({ version: 1, exportedAt, entries: [{ symbol: "AAPL", addedAt: "2026-12-25T23:59:60.000Z" }] }), /valid symbol or date/],
+    [file({ version: 1, exportedAt: "2026-12-25T12:00:00+24:00", entries }), /exportedAt/],
+    [file({ version: 1, exportedAt: "2026-12-25T12:00:00+05:60", entries }), /exportedAt/],
     // Unknown fields are rejected, not carried through a roundtrip: a
     // future format must bump the version instead of smuggling fields.
     [file({ version: 1, exportedAt, entries: [{ ...entries[0], note: "hi" }] }), /unknown field/],
@@ -92,6 +97,12 @@ test("import validation is strict and browser-independent", () => {
     const parsed = parseWatchlistFile(text);
     expect(parsed.ok, text).toBe(false);
     if (!parsed.ok) expect(parsed.reason).toMatch(reason);
+  }
+  // Real offsets stay valid; the bound is an offset under a full day.
+  for (const offset of ["+05:30", "-05:00", "+23:59"]) {
+    expect(parseWatchlistFile(
+      file({ version: 1, exportedAt: `2026-12-25T12:00:00${offset}`, entries }),
+    ).ok, offset).toBe(true);
   }
 });
 
