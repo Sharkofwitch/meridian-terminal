@@ -1,5 +1,8 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { withoutMacroKey } from "./macro-config";
+
+test.beforeEach(({ page }) => withoutMacroKey(page));
 
 async function checkTheme(page: Page, theme: "light" | "dark") {
   const design = await readFile("../docs/design.md", "utf8");
@@ -41,6 +44,7 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
   }
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Macro", exact: true })).toHaveAttribute("data-status", "empty");
   await expect(page.getByText("API reachable", { exact: false })).toBeVisible();
   await checkTheme(page, "light");
   await capture(page, info, "dashboard");

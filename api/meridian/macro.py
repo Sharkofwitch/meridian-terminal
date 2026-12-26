@@ -1,5 +1,5 @@
 import asyncio
-import sqlite3
+import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -138,9 +138,11 @@ class Macro:
         while True:
             try:
                 await self.dashboard(True)
-            except sqlite3.Error:
-                # Foreground reads report cache errors. Keep the next run scheduled.
-                pass
+            except Exception as exc:  # noqa: BLE001 - keep the next refresh scheduled
+                # Exception text may include a provider URL and key.
+                logging.getLogger(__name__).warning(
+                    "Scheduled macro refresh failed: %s", type(exc).__name__
+                )
             await asyncio.sleep(TTL)
 
     async def _treasury(self, wait: bool) -> MarketResponse[TreasuryRates]:

@@ -155,7 +155,9 @@ availability on FRED. The IDs below are the entire public series set.
 Change is the latest actual reading less the previous actual reading
 before display rounding. Changes in rates and inflation are percentage
 points. Monthly and quarterly dates denote periods. A missing FRED value
-(`.`) stays null. Histories break at gaps; a missing latest reading is
+(`.`) stays null. Explicit gaps always break the line. A Friday-to-Monday
+step is continuous for yields, the spread, VIX and FX; calendar-day
+rates also expect weekend observations. A missing latest reading is
 identified alongside the last available value. The spread requires the
 same observation date on both sides. A mismatch leaves it unavailable.
 

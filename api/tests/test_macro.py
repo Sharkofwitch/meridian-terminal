@@ -393,6 +393,30 @@ def test_schedule_starts_only_with_a_key_and_stops_with_the_api(
     assert stopped.is_set()
 
 
+def test_failed_refresh_does_not_end_the_schedule_or_log_source_details(
+    tmp_path: Path,
+    sources: FixtureSources,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service = Macro(tmp_path / "cache.sqlite", sources, lambda: NOW)
+    calls = 0
+
+    async def refresh(wait: bool) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ValueError("private upstream body")
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(service, "dashboard", refresh)
+    monkeypatch.setattr("meridian.macro.TTL", 0)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(service.schedule())
+    assert calls == 2
+    assert "ValueError" in caplog.text and "private upstream body" not in caplog.text
+
+
 def test_curve_and_calendar_retain_last_good_independently(
     tmp_path: Path, sources: FixtureSources
 ) -> None:

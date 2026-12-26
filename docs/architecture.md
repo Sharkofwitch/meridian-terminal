@@ -100,8 +100,9 @@ Slice 4 uses one `MacroProvider` for observations, release calendars and
 dated Treasury yields. SQLite stores each series, each distinct release
 calendar and the Treasury table separately. With `FRED_API_KEY` set,
 the API lifespan starts a background refresh and cancels it on shutdown.
-Foreground reads share those jobs. Without the key there is no scheduler
-or upstream macro traffic; both routes return `503 not_configured`.
+Foreground reads share those jobs. If assembly fails, the scheduler logs
+only the exception type and keeps the next run. Without the key there is
+no scheduler or upstream macro traffic; both routes return `503 not_configured`.
 Only the curated IDs in `meridian/macro.py` are accepted. Unknown IDs
 return `404`, even without a key.
 

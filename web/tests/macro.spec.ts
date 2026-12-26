@@ -246,6 +246,25 @@ test("sparse data and a curve outage do not hide the other indicators", async ({
   await expect(curve.getByRole("img")).toBeVisible();
 });
 
+test("a trading weekend differs from missing daily rates and explicit gaps", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(asOf));
+  const data = fixture();
+  for (const row of data.data.series) {
+    if ("error" in row || !["ECBDFR", "DGS2", "DGS10"].includes(row.data.id)) continue;
+    // 27–31 Dec 2024: Friday, weekend, Monday and Tuesday.
+    const [fri, sat, sun, mon, tue] = row.data.points.slice(-5);
+    row.data.points = row.data.id === "DGS10"
+      ? [fri, { ...sat, v: null }, { ...sun, v: null }, mon, tue]
+      : [fri, mon, tue];
+  }
+  await page.route(dashboard, route => route.fulfill({ json: data }));
+  await page.goto("/?cmd=MACRO");
+  const history = (title: string) => page.getByRole("row").filter({ hasText: title }).locator("path");
+  await expect(history("US Treasury · 2Y")).toHaveAttribute("d", /^M[^M]+L[^M]+L[^M]+$/);
+  await expect(history("US Treasury · 10Y")).toHaveAttribute("d", /M.*M/);
+  await expect(history("ECB deposit rate")).toHaveAttribute("d", /M.*M/);
+});
+
 test("the API dropping out keeps last-good values until recovery", async ({ page }) => {
   await page.clock.install({ time: new Date(asOf) });
   const data = fixture();
