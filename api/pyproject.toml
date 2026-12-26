@@ -3,6 +3,7 @@ name = "meridian-api"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "certifi>=2025.1.31",
     "fastapi>=0.115,<1",
     "pydantic>=2.10,<3",
     "uvicorn>=0.34,<1",

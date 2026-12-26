@@ -177,3 +177,71 @@ class CompanyFacts(Filings):
     ratios: dict[str, Ratio]
     quote: MarketResponse[Quote] | None
     valuationNote: str | None = None
+
+
+class MacroPoint(BaseModel):
+    t: date
+    v: FiniteFloat | None
+
+
+class Observations(BaseModel):
+    points: list[MacroPoint] = Field(min_length=1)
+    source: str
+    asOf: date
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        latest = next((p.t for p in reversed(self.points) if p.v is not None), None)
+        if latest != self.asOf or any(
+            a.t >= b.t for a, b in zip(self.points, self.points[1:])
+        ):
+            raise ValueError("Expected ordered dates and latest actual observation")
+        return self
+
+
+class ReleaseCalendar(BaseModel):
+    dates: list[date]
+    source: str
+    asOf: AwareDatetime
+
+
+class TreasuryRates(BaseModel):
+    rates: dict[date, dict[str, FiniteFloat | None]]
+    source: str
+    asOf: date
+
+
+type Frequency = Literal["daily", "monthly", "quarterly"]
+type MacroUnit = Literal["%", "pp", "k jobs", "bn USD", "pts", "USD"]
+
+
+class MacroSeries(Observations):
+    id: str
+    title: str
+    frequency: Frequency
+    unit: MacroUnit
+    value: FiniteFloat
+    change: FiniteFloat | None
+    previousAsOf: date | None
+    nextRelease: date | None
+    releaseNote: str | None = None
+    note: str | None = None
+
+
+class MacroFailure(Failure):
+    id: str
+    title: str
+
+
+class YieldPoint(BaseModel):
+    tenor: str
+    v: FiniteFloat | None
+
+
+class YieldCurve(BaseModel):
+    points: list[YieldPoint]
+
+
+class MacroDashboard(BaseModel):
+    series: list[MarketResponse[MacroSeries] | MacroFailure]
+    curve: MarketResponse[YieldCurve] | Failure

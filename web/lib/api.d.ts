@@ -106,6 +106,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/macro/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard */
+        get: operations["dashboard_macro_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/macro/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Series */
+        get: operations["series_macro__series_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -208,6 +242,8 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** @enum {string} */
+        Frequency: "daily" | "monthly" | "quarterly";
         /** Health */
         Health: {
             /**
@@ -249,6 +285,70 @@ export interface components {
         };
         /** @enum {string} */
         Interval: "5m" | "1d";
+        /** MacroDashboard */
+        MacroDashboard: {
+            /** Series */
+            series: (components["schemas"]["MarketResponse_MacroSeries_"] | components["schemas"]["MacroFailure"])[];
+            /** Curve */
+            curve: components["schemas"]["MarketResponse_YieldCurve_"] | components["schemas"]["Failure"];
+        };
+        /** MacroFailure */
+        MacroFailure: {
+            error: components["schemas"]["Problem"];
+            /**
+             * Asof
+             * Format: date-time
+             */
+            asOf: string;
+            /** Source */
+            source: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** MacroPoint */
+        MacroPoint: {
+            /**
+             * T
+             * Format: date
+             */
+            t: string;
+            /** V */
+            v: number | null;
+        };
+        /** MacroSeries */
+        MacroSeries: {
+            /** Points */
+            points: components["schemas"]["MacroPoint"][];
+            /** Source */
+            source: string;
+            /**
+             * Asof
+             * Format: date
+             */
+            asOf: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            frequency: components["schemas"]["Frequency"];
+            unit: components["schemas"]["MacroUnit"];
+            /** Value */
+            value: number;
+            /** Change */
+            change: number | null;
+            /** Previousasof */
+            previousAsOf: string | null;
+            /** Nextrelease */
+            nextRelease: string | null;
+            /** Releasenote */
+            releaseNote?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** @enum {string} */
+        MacroUnit: "%" | "pp" | "k jobs" | "bn USD" | "pts" | "USD";
         /** MarketResponse[CompanyFacts] */
         MarketResponse_CompanyFacts_: {
             data: components["schemas"]["CompanyFacts"];
@@ -291,6 +391,48 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** MarketResponse[MacroDashboard] */
+        MarketResponse_MacroDashboard_: {
+            data: components["schemas"]["MacroDashboard"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MarketResponse[MacroSeries] */
+        MarketResponse_MacroSeries_: {
+            data: components["schemas"]["MacroSeries"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** MarketResponse[Quote] */
         MarketResponse_Quote_: {
             data: components["schemas"]["Quote"];
@@ -315,6 +457,27 @@ export interface components {
         /** MarketResponse[SearchResults] */
         MarketResponse_SearchResults_: {
             data: components["schemas"]["SearchResults"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MarketResponse[YieldCurve] */
+        MarketResponse_YieldCurve_: {
+            data: components["schemas"]["YieldCurve"];
             asOf: components["schemas"]["Timestamp"];
             /** Source */
             source: string;
@@ -465,6 +628,18 @@ export interface components {
             financingCashFlow?: number | null;
         };
         Timestamp: string;
+        /** YieldCurve */
+        YieldCurve: {
+            /** Points */
+            points: components["schemas"]["YieldPoint"][];
+        };
+        /** YieldPoint */
+        YieldPoint: {
+            /** Tenor */
+            tenor: string;
+            /** V */
+            v: number | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -827,6 +1002,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketResponse_CompanyFacts_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    dashboard_macro_dashboard_get: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_MacroDashboard_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    series_macro__series_id__get: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_MacroSeries_"];
                 };
             };
             /** @description Not Found */

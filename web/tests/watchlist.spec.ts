@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { components } from "../lib/api";
+import { withoutMacroKey } from "./macro-config";
 
 type Schema = components["schemas"];
 const source = "Test provider";
@@ -9,6 +10,7 @@ const delay = "Delayed · lag varies";
 const stamp = { source, asOf };
 
 test.use({ timezoneId: "Europe/Berlin" });
+test.beforeEach(({ page }) => withoutMacroKey(page));
 
 function quote(symbol: string, price: number): Schema["MarketResponse_Quote_"] {
   return {

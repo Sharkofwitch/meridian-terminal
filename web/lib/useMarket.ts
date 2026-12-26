@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { components } from "./api";
-import type { PanelState } from "./panel";
+import { failureMessage, type PanelState } from "./panel";
 
 type Schema = components["schemas"];
 type Responses = {
   quote: Schema["MarketResponse_Quote_"];
   bars: Schema["MarketResponse_History_"];
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
+  macro: Schema["MarketResponse_MacroDashboard_"];
   search: Schema["MarketResponse_SearchResults_"];
 };
 
@@ -31,8 +32,10 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
     }
 
     function fail({ error, source, asOf }: Schema["Failure"]) {
-      const reason = error.message + (error.retryAfter && error.code !== "not_found"
-        ? ` Try again in ${error.retryAfter} s.` : "");
+      if (error.code === "not_configured") {
+        return show({ status: "empty", source, asOf, reason: error.message });
+      }
+      const reason = failureMessage(error);
       // A failed reading still refreshes on its own; only a definitive
       // not-found waits for the user. Retry stays available immediately.
       if (error.code !== "not_found") {
@@ -67,13 +70,14 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if ("error" in body) return fail(body);
         if (!response.ok || !body.data) throw new Error();
         const { data, source, asOf, expiresAt, stale, refreshing, reason } = body;
-        if (stale) {
+        // Macro readings carry independent stale times and reasons in their rows.
+        if (stale && kind !== "macro") {
           show({ status: "stale", data, source, asOf, staleSince: expiresAt,
             reason: reason ?? "Refresh unavailable.", retry: refreshing ? undefined : retry });
-          if (refreshing && !wait) return void read(true);
         } else {
-          show({ status: "ok", data, source, asOf });
+          show({ status: "ok", data, source, asOf, retry });
         }
+        if (refreshing && !wait) return void read(true);
         due = stale ? Date.now() + 60000 : Date.parse(expiresAt);
         timer = setTimeout(onVisible, Math.max(1000, due - Date.now() + 100));
       } catch {
@@ -95,7 +99,7 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
       controller.abort();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [path, attempt, debounce]);
+  }, [kind, path, attempt, debounce]);
   return result?.path === path ? result.state : undefined;
 }
 

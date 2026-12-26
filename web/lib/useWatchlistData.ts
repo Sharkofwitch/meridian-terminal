@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "./api";
-import type { PanelState } from "./panel";
+import { failureMessage, type PanelState } from "./panel";
 
 type Schema = components["schemas"];
 export type RowData = {
@@ -43,9 +43,7 @@ function failureState<T>(
   retry: () => void,
 ): PanelState<T> {
   const { error, source, asOf } = failure;
-  const reason =
-    error.message +
-    (error.retryAfter && error.code !== "not_found" ? ` Try again in ${error.retryAfter} s.` : "");
+  const reason = failureMessage(error);
   if (previous && "data" in previous) {
     return {
       ...previous,

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import type { components } from "../lib/api";
+import { withoutMacroKey } from "./macro-config";
 
 type Schema = components["schemas"];
 const source = "Test provider";
@@ -25,6 +26,7 @@ const history: Schema["MarketResponse_History_"] = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await withoutMacroKey(page);
   await page.route(/\/api\/fundamentals\/(TEST|TSET)$/, route => route.fulfill({
     status: 404, json: { ...stamp, error: { code: "not_found", message: "No EDGAR coverage." } },
   }));

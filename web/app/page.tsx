@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
+import { Macro } from "./Macro";
 import { Panel } from "./Panel";
 import { SessionStrip } from "./SessionStrip";
 import { ShortcutList } from "./ShortcutList";
@@ -14,12 +15,12 @@ export default async function Page({ searchParams }: PageProps<"/">) {
   if (code === "UNKNOWN") return <NearMatches key={input} query={input.slice(0, 80)} />;
   const local = { source: "Meridian", asOf: new Date().toISOString() };
   const messages = {
-    MACRO: "No economic data source is connected to this workspace.",
     NEWS: "No news feed is connected to this workspace.",
     EARN: "No earnings calendar is connected to this workspace.",
   };
   const dashboard = code === "DASH";
   const watch = code === "WATCH";
+  const macro = code === "MACRO";
   const help = code === "HELP";
   const directory = functions.filter((item) => item.code !== code);
 
@@ -34,10 +35,11 @@ export default async function Page({ searchParams }: PageProps<"/">) {
           <SessionStrip />
         </div>
       )}
-      <div className="workspace">
+      <div className={macro ? "workspace macro-workspace" : "workspace"}>
         {dashboard && (
           <div className="grid gap-4">
             <Watchlist manage={false} />
+            <Macro compact />
             <Panel
               title="Securities"
               state={{ ...local, status: "empty", reason: "Enter a ticker to open a security." }}
@@ -54,16 +56,14 @@ export default async function Page({ searchParams }: PageProps<"/">) {
           </div>
         )}
         {watch && <Watchlist />}
+        {macro && <Macro />}
         {help && (
           <Panel title="Keyboard shortcuts" state={{ ...local, status: "ok", data: shortcuts }}>
             {(items) => <ShortcutList items={items} />}
           </Panel>
         )}
-        {!dashboard && !watch && !help && (
-          <Panel
-            title={label}
-            state={{ ...local, status: "empty", reason: messages[code] }}
-          />
+        {(code === "NEWS" || code === "EARN") && (
+          <Panel title={label} state={{ ...local, status: "empty", reason: messages[code] }} />
         )}
         <Panel title="Functions" state={{ ...local, status: "ok", data: directory }}>
           {(items) => (

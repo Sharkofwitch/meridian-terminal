@@ -52,10 +52,11 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
   await page.route("**/api/health", (route) => route.abort());
   await page.reload();
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  const retryHealth = page.getByRole("contentinfo").getByRole("button", { name: "Retry" });
+  await expect(retryHealth).toBeVisible();
   await capture(page, info, "service-error");
   await page.unroute("**/api/health");
-  await page.getByRole("button", { name: "Retry" }).click();
+  await retryHealth.click();
   await expect(page.getByText(/API reachable/)).toBeVisible();
 });
 
@@ -141,7 +142,7 @@ test("footer health is rechecked, not a standing claim", async ({ page }) => {
   await expect(page.getByText(/API reachable · checked/)).toBeVisible();
   down = true;
   await page.clock.fastForward(61_000);
-  await expect(page.getByText(/Cannot reach the data service/)).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText("Cannot reach the data service.");
   await expect(page.getByText(/API reachable/)).toHaveCount(0);
   down = false;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

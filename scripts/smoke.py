@@ -1,10 +1,10 @@
-"""Check both services. Opt into uncached AAPL probes with --live."""
+"""Check both services. Opt into external probes with --live or --live-macro."""
 
 import argparse
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
@@ -12,6 +12,9 @@ from urllib.request import urlopen
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--live", action="store_true", help="contact external providers")
+parser.add_argument(
+    "--live-macro", action="store_true", help="probe only macro sources"
+)
 base = os.environ.get("BASE_URL", "http://127.0.0.1:3000")
 args = parser.parse_args()
 
@@ -27,6 +30,7 @@ for path, status, source in (
     ("/api/bars/AAPL?range=invalid", 422, "Meridian API"),
     ("/api/openapi.json", 404, "Meridian web"),
     ("/api/fundamentals/SAP.DE", 404, "SEC EDGAR"),
+    ("/api/macro/UNKNOWN", 404, "Meridian API"),
 ):
     try:
         urlopen(base + path, timeout=8)
@@ -40,9 +44,50 @@ for path, status, source in (
     else:
         raise AssertionError(f"Unexpected success: {path}")
 
-if args.live:
+if args.live or args.live_macro:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
+    from meridian.macro import SERIES
     from meridian.providers import SourceError
+    from meridian.providers.macro import TENORS, MacroSources
+
+    key = os.getenv("FRED_API_KEY", "").strip()
+    macro = MacroSources(key)
+    today = datetime.now(UTC).date()
+    try:
+        ecb = macro.observations("ECBDFR", today)
+        print(f"ECB · {ecb.asOf} · {len(ecb.points)} observations · ok")
+        curve = macro.treasury(today)
+        print(f"U.S. Treasury · {curve.asOf} · {curve.rates[curve.asOf]} · ok")
+        if key:
+            rate = macro.observations("DFF", today)
+            print(f"FRED DFF · {rate.asOf} · {len(rate.points)} observations · ok")
+    except SourceError as error:
+        sys.exit(f"{error.source} · {error.status} · {error.message}")
+    except Exception as error:  # noqa: BLE001 - never include the FRED query string
+        sys.exit(f"Macro probe failed · {type(error).__name__}")
+
+    if not key:
+        print("FRED and proxied macro dashboard · skipped · FRED_API_KEY missing")
+    else:
+        path = "/api/macro/dashboard?wait=true"
+        with urlopen(base + path, timeout=22) as response:
+            body = json.load(response)
+            assert body["source"] and body["asOf"] and not body["stale"]
+            rows = body["data"]["series"]
+            for row in rows:
+                assert "data" in row, (row["id"], row["error"]["message"])
+                data = row["data"]
+                assert row["source"] == data["source"] and row["asOf"] == data["asOf"]
+                assert data["points"] and (data["nextRelease"] or data["releaseNote"])
+                assert "calendar" not in (data["releaseNote"] or "")
+            assert {row["data"]["id"] for row in rows} == SERIES.keys()
+            points = body["data"]["curve"]["data"]["points"]
+            assert [p["tenor"] for p in points] == list(TENORS)
+            print(
+                f"{path} {response.status} · {body['asOf']} · {len(rows)} series · ok"
+            )
+
+if args.live:
     from meridian.providers.edgar import Edgar
     from meridian.providers.stooq import Stooq
     from meridian.providers.yahoo import Yahoo
