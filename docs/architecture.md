@@ -119,7 +119,9 @@ last snapshot and marks both panels stale. See [macro sources](data-sources.md#4
 Slice 5 returns the same snapshot at `/news` and `/sentiment` so a
 distribution always travels with its exact inputs. The default topic
 is `market`; supply either a ticker or a curated topic (`market` or
-`rates`). Two `NewsProvider` reads run concurrently and share the RSS
+`rates`). The rates topic is API-only: `NEWS` opens market headlines
+and `NEWS <symbol>` always interprets its argument as a ticker.
+Two `NewsProvider` reads run concurrently and share the RSS
 cache across both endpoints. Each source supplies its own check time,
 expiry and failure state. The snapshot `asOf` and window end are the
 latest successful check. If every source fails without a saved result,

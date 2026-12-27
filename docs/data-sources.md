@@ -207,18 +207,23 @@ separately. Dates can change and a decision can precede its effective rate.
   non-US listings can produce noise or no coverage.
 - **Attribution:** display the published title, link, publisher and time.
   Remove Google’s trailing attribution when it matches the source field.
-  Where Yahoo omits a publisher, show the article’s host. Publication
+  Where a direct link lacks a publisher, show the article’s host. Omit
+  unattributed Google redirects and quote-page placeholders. Publication
   times come from timezone-aware RSS dates. The API never fetches article
   bodies. Google links may redirect through the aggregator. Both feeds
   are for a private personal reader; do not redistribute their content.
 - **Budget:** no keys. Each endpoint has its own one-second spacing,
-  seven-second request budget, bounded retry and cooldown on `429`.
-  Cache each source and query for 15 minutes. A second view shares the
+  seven-second request budget and one transient retry. A `429` pauses the
+  source for `Retry-After` seconds or until its HTTP date, with a minimum
+  of one minute and a maximum of seven days. Cache each source and query
+  for 15 minutes. The header shows the last successful check; publishers
+  and aggregators can introduce additional lag. A second view shares the
   same refresh. A failed refresh retains the last good items with their
   original check time; a missing source leaves the other usable.
 - **Selection:** use the seven days through the most recent successful
-  feed check. Remove duplicates by article URL (ignoring tracking) and
-  headline similarity across feeds, keeping the newest first. Show up
+  feed check. Keep the newest item for a matching article URL (ignoring
+  tracking) or equal title tokens after normalizing case and punctuation.
+  Keep signed numbers, currency symbols and percentages distinct. Show up
   to 20 inputs. Rewrites may survive deduplication. No coverage and an
   unreachable feed have different states.
 

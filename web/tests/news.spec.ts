@@ -41,7 +41,7 @@ test("dashboard preview, full distribution, ticker command and exact model input
   const ticker = region(page, "NVDA");
   await expect(ticker.getByRole("article")).toHaveCount(5);
   expect(queries).toEqual(["?topic=market", "?topic=market", "?symbol=NVDA"]);
-  await expect(ticker.locator("header")).toContainText("Delayed · lag varies · Sample RSS A + Sample RSS B");
+  await expect(ticker.locator("header")).toContainText("Delayed · 15 min cache · Sample RSS A + Sample RSS B");
   await expect(ticker.getByRole("link")).toHaveText(news("NVDA").data.headlines.map(item => item.title));
   const first = ticker.getByRole("article").first();
   await expect(first).toContainText("Example Journal · Sample RSS A");
@@ -72,10 +72,14 @@ test("a security links to its full feed independently of other providers", async
   await expect(panel.getByRole("article")).toHaveCount(5);
   expect(queries).toEqual(["?symbol=%5EGSPC", "?symbol=%5EGSPC"]);
   if (info.project.use.isMobile) {
+    const symbol = `^${"W".repeat(19)}=X`;
     await page.setViewportSize({ width: 320, height: 680 });
-    await page.goto("/?cmd=ABCDEFGHIJKLMNOPQRS");
-    const long = region(page, "ABCDEFGHIJKLMNOPQRS");
+    await page.goto(`/?cmd=${encodeURIComponent(symbol)}`);
+    const long = region(page, symbol);
     await expect(long.getByRole("article")).toHaveCount(4);
+    expect(await long.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await long.getByRole("link", { name: `All ${symbol} headlines` }).click();
+    await expect(long.getByRole("article")).toHaveCount(5);
     expect(await long.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
 });
@@ -89,10 +93,27 @@ test("cold and disabled models keep titles and attribution without a zero gauge"
     await expect(panel).toContainText(json.data.tone.reason!);
     await expect(panel.getByRole("article")).toHaveCount(5);
     await expect(panel).toContainText("Example Journal");
-    await expect(panel).not.toContainText(/headlines scored|Positive|Negative|Neutral/);
+    await expect(panel).not.toContainText(/Model output|headlines scored|Positive|Negative|Neutral/);
     if (status === "off") await expect(panel).not.toContainText("FinBERT");
     await capture(page, info, `news-${status}`);
   }
+});
+
+test("saved labels still identify the model while new titles are unscored", async ({ page }) => {
+  const json = news("NVDA");
+  json.data.tone = {
+    ...json.data.tone, status: "unavailable", positive: 1, neutral: 0, negative: 0,
+    reason: "Local scoring is unavailable. Saved scores are retained.",
+  };
+  for (const item of json.data.headlines.slice(1)) item.sentiment = null;
+  await page.route(feed, route => route.fulfill({ json }));
+  await page.goto("/?cmd=NEWS%20NVDA");
+  const panel = region(page, "NVDA");
+  await expect(panel.getByRole("article")).toHaveCount(5);
+  await expect(panel).toContainText("Model output · ProsusAI/finbert");
+  await expect(panel).toContainText("1 of 5 headlines scored");
+  await expect(panel).toContainText("Saved scores are retained.");
+  await expect(panel.getByText("Positive · 92%")).toHaveCount(1);
 });
 
 test("empty, incomplete and failed coverage are distinct; retry recovers", async ({ page }) => {

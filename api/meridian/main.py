@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -59,8 +60,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     path = directory / "market.sqlite"
     app.state.market = Market(path, Yahoo(directory), Stooq())
     app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
-    enabled = os.getenv("SENTIMENT_MODEL", MODEL).strip() == MODEL
-    sentiment = Sentiment(path, FinBERT(directory) if enabled else None)
+    setting = os.getenv("SENTIMENT_MODEL", MODEL).strip()
+    if setting not in (MODEL, "off"):
+        logging.getLogger(__name__).warning(
+            "Unsupported SENTIMENT_MODEL. Scoring disabled. Set %s or off.", MODEL
+        )
+    sentiment = Sentiment(path, FinBERT(directory) if setting == MODEL else None)
     app.state.news = News(path, (YahooRSS(), GoogleRSS()), sentiment)
     app.state.coarse_limiter = EdgeLimiter(limit=COARSE_RATE_LIMIT)
     app.state.limiter = EdgeLimiter()

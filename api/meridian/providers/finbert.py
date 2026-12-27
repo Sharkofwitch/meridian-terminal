@@ -1,6 +1,7 @@
 """Local FinBERT inference. Only the explicit setup command contacts the Hub."""
 
 import hashlib
+import importlib.util
 import os
 from collections.abc import Callable
 from functools import cached_property
@@ -29,7 +30,10 @@ class FinBERT:
 
     @property
     def available(self) -> bool:
-        return all((self.folder / name).is_file() for name in FILES)
+        return all((self.folder / name).is_file() for name in FILES) and all(
+            importlib.util.find_spec(name) is not None
+            for name in ("torch", "transformers")
+        )
 
     @cached_property
     def _predict(self) -> Callable[[list[str]], list[tuple[Tone, float]]]:

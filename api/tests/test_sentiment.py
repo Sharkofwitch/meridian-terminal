@@ -9,7 +9,7 @@ import pytest
 from pydantic import HttpUrl
 
 from meridian.models import Headline, Tone
-from meridian.providers.finbert import MODEL, FinBERT
+from meridian.providers.finbert import FILES, MODEL, FinBERT
 from meridian.sentiment import Sentiment
 
 NOW = datetime(2026, 12, 27, 10, tzinfo=UTC)
@@ -57,6 +57,17 @@ def test_off_and_missing_weights_do_not_start_inference(tmp_path: Path) -> None:
         assert not (tmp_path / "models").exists()
 
     asyncio.run(exercise())
+
+
+def test_restored_weights_without_the_runtime_require_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = FinBERT(tmp_path)
+    model.folder.mkdir(parents=True)
+    for name in FILES:
+        (model.folder / name).touch()
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    assert not model.available
 
 
 def test_shared_inference_and_permanent_revision_scoped_scores(tmp_path: Path) -> None:

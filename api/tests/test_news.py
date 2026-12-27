@@ -74,10 +74,15 @@ def test_news_requires_a_key_and_valid_scope(
 
 
 @pytest.mark.parametrize(
-    ("model", "expected"), [("off", "off"), ("ProsusAI/finbert", "unavailable")]
+    ("model", "expected"),
+    [("off", "off"), ("ProsusAI/finbert", "unavailable"), ("private-typo", "off")],
 )
 def test_real_startup_serves_unscored_news_without_downloads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model: str, expected: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model: str,
+    expected: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("SENTIMENT_MODEL", model)
@@ -91,6 +96,10 @@ def test_real_startup_serves_unscored_news_without_downloads(
         assert all(h["sentiment"] is None for h in body["data"]["headlines"])
         assert not (tmp_path / "models").exists()
         assert client.get("/health").is_success
+        assert ("Unsupported SENTIMENT_MODEL" in caplog.text) == (
+            model == "private-typo"
+        )
+        assert "private-typo" not in caplog.text
 
 
 def test_ticker_market_and_topic_snapshots_are_distinct_and_shared(

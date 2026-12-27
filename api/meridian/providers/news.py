@@ -3,6 +3,7 @@ import ssl
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
+from math import ceil
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -45,6 +46,19 @@ class GoogleRSS:
         return _feed(self.name, "https://news.google.com/rss/search?" + query)
 
 
+def _retry_after(value: str) -> int:
+    try:
+        if value.isdecimal():
+            seconds = int(value)
+        else:
+            until = parsedate_to_datetime(value)
+            seconds = ceil((until - datetime.now(UTC)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return 60
+    # A bad upstream date must not disable the source indefinitely.
+    return max(60, min(seconds, 7 * 86400))
+
+
 def _feed(source: str, url: str) -> RssFeed:
     request = Request(
         url, headers={"User-Agent": "Meridian/1.0 (personal news reader)"}
@@ -55,8 +69,9 @@ def _feed(source: str, url: str) -> RssFeed:
     except HTTPError as exc:
         if exc.code == 429:
             wait = exc.headers.get("Retry-After", "").strip()
-            seconds = int(wait) if wait.isdecimal() and len(wait) <= 5 else 60
-            raise SourceError(source, "Rate limited.", 429, max(seconds, 60)) from None
+            raise SourceError(
+                source, "Rate limited.", 429, _retry_after(wait)
+            ) from None
         raise SourceError(
             source, f"Source returned HTTP {exc.code}.", 503 if exc.code >= 500 else 502
         ) from None
@@ -92,12 +107,13 @@ def _headline(item: Element, source: str) -> Headline:
     link = HttpUrl(item.findtext("link", "").strip())
     publisher = item.findtext("source", "").strip()
     title = item.findtext("title", "").strip()
-    if title.startswith("META_TITLE"):
-        raise ValueError("Missing title")
     if source == GoogleRSS.name:
         title = title.removesuffix(f" - {publisher}").strip()
-    elif not publisher:
-        publisher = (link.host or "").removeprefix("www.")
+        # Google News can index the quote page's template key as a headline.
+        if title == "META_TITLE_QUOTE":
+            raise ValueError("Missing title")
+    if not publisher and link.host and link.host != "news.google.com":
+        publisher = link.host.removeprefix("www.")
     return Headline(
         id=sha256(title.encode()).hexdigest(),
         url=link,
@@ -125,7 +141,9 @@ def deduplicate(headlines: list[Headline]) -> list[Headline]:
         ).geturl()
         # Ignore editorial punctuation, but retain direction, amounts and units.
         text = item.title.casefold().replace("−", "-")
-        title = tuple(re.findall(r"[+-]?\d+(?:[.,]\d+)*|\w+|[%$€£¥]", text))
+        title = tuple(
+            re.findall(r"\d+(?:[.,]\d+)*|\w+|[%$€£¥<>≤≥±]|[+-](?=\s*[$€£¥\d])", text)
+        )
         if address in urls or title in titles:
             continue
         urls.add(address)

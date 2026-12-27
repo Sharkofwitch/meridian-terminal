@@ -10,6 +10,7 @@ import { Panel, stamp } from "./Panel";
 type Schema = components["schemas"];
 const labels = { positive: "Positive", neutral: "Neutral", negative: "Negative" };
 const classes = ["positive", "neutral", "negative"] as const;
+const delay = "Delayed · 15 min cache";
 
 function ToneSummary({ data, compact }: { data: Schema["NewsSnapshot"]; compact: boolean }) {
   const { tone, headlines, windowStart, windowEnd } = data;
@@ -18,7 +19,7 @@ function ToneSummary({ data, compact }: { data: Schema["NewsSnapshot"]; compact:
     <div className={styles.tone}>
       <div className={styles.line}>
         <strong>Headline tone</strong>
-        {tone.model && <span>Model output · {tone.model}</span>}
+        {scored > 0 && <span>Model output · {tone.model}</span>}
         {scored > 0 && <span>Scores show label probability.</span>}
       </div>
       {tone.reason && <p role="status">{tone.reason}</p>}
@@ -68,13 +69,13 @@ export function News({ symbol, compact = false }: { symbol?: string; compact?: b
   );
   const issues = data?.feeds.filter(feed => feed.status !== "ok") ?? [];
   if (state?.status === "ok" && !state.data.headlines.length && !issues.length) {
-    return <Panel title={title} actions={actions} state={{
+    return <Panel title={title} actions={actions} delay={delay} state={{
       source: state.source, asOf: state.asOf, status: "empty",
       reason: `No headlines ${symbol ? `for ${symbol} ` : ""}in the last seven days.`,
     }} />;
   }
   return (
-    <Panel title={title} state={state} actions={actions} delay={data ? "Delayed · lag varies" : undefined}>
+    <Panel title={title} state={state} actions={actions} delay={data ? delay : undefined}>
       {(snapshot) => <>
         {issues.map(feed => (
           <p className={styles.issue} key={feed.source} role="status">

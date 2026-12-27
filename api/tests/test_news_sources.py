@@ -1,6 +1,7 @@
 import ssl
 from datetime import UTC, datetime, timedelta
 from email.message import Message
+from email.utils import format_datetime
 from hashlib import sha256
 from io import BytesIO
 from urllib.error import HTTPError
@@ -106,7 +107,7 @@ def test_valid_empty_feed_and_mixed_quality_items(
         ITEM
         + ITEM.replace(b"07:00:00 -0500", b"07:00:00")
         + ITEM.replace(b"2026", b"not-a-year")
-        + ITEM.replace(b"Example Group", b"META_TITLE_QUOTE")
+        + ITEM.replace(b"Example Group: revenue &amp; profit rise 5%", b" ")
         + ITEM.replace(b"https://", b"javascript:")
         + ITEM.replace(b"https://", b"https://user:password@")
         + ITEM.replace(b"Example Group", b"x" * 501)
@@ -114,6 +115,25 @@ def test_valid_empty_feed_and_mixed_quality_items(
     )
     (valid,) = YahooRSS().fetch("NVDA", "market").headlines
     assert valid.publishedAt == NOW and valid.publisher == "example.org"
+
+
+def test_google_skips_quote_placeholders_and_attributes_direct_links(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = rss(
+        ITEM
+        + ITEM.replace(b"www.example.org", b"news.google.com")
+        + ITEM.replace(
+            b"Example Group: revenue &amp; profit rise 5%</title>",
+            b"META_TITLE_QUOTE - Example Journal</title><source>Example Journal</source>",
+        )
+    )
+    monkeypatch.setattr(
+        "meridian.providers.news.urlopen", lambda *a, **kw: BytesIO(body)
+    )
+    (item,) = GoogleRSS().fetch("NVDA", "market").headlines
+    assert item.publisher == "example.org"
+    assert item.title == "Example Group: revenue & profit rise 5%"
 
 
 @pytest.mark.parametrize(
@@ -143,6 +163,8 @@ def test_invalid_response_cannot_replace_saved_news(
     ("status", "wait", "expected", "retry"),
     [
         (429, "180", 429, 180),
+        (429, "172800", 429, 172800),
+        (429, "99999999999999999999", 429, 7 * 86400),
         (429, "bad", 429, 60),
         (404, "", 502, None),
         (500, "", 503, None),
@@ -169,6 +191,22 @@ def test_http_errors_keep_cooldown_without_exposing_queries(
     assert "private" not in error.message and "NVDA" not in error.message
 
 
+def test_http_date_retry_after_preserves_the_provider_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def denied(request: Request, **kwargs: object) -> None:
+        headers = Message()
+        headers["Retry-After"] = format_datetime(
+            datetime.now(UTC) + timedelta(minutes=5), usegmt=True
+        )
+        raise HTTPError(request.full_url, 429, "busy", headers, None)
+
+    monkeypatch.setattr("meridian.providers.news.urlopen", denied)
+    with pytest.raises(SourceError) as failed:
+        GoogleRSS().fetch(None, "market")
+    assert 299 <= (failed.value.retry_after or 0) <= 300
+
+
 def test_dedupe_by_url_or_title_preserves_direction_and_amounts() -> None:
     def story(title: str, path: str, age: int = 0) -> Headline:
         return Headline(
@@ -188,5 +226,11 @@ def test_dedupe_by_url_or_title_preserves_direction_and_amounts() -> None:
         story("Example posts revenue growth of -2.5% in March", "c"),
         story("Example posts revenue growth of +2.5% in April", "d"),
         story("Example posts no revenue growth of +2.5% in March", "e"),
+        story("Example forecasts -$50M in March", "f"),
+        story("Example forecasts +$50M in March", "g"),
+        story("Example forecasts <4% in March", "h"),
+        story("Example forecasts >4% in March", "i"),
+        story("Example forecasts + 3% in March", "j"),
+        story("Example forecasts − 3% in March", "k"),
     ]
     assert deduplicate([retitled, syndicated, newest, *distinct]) == [newest, *distinct]
