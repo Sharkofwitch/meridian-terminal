@@ -36,7 +36,8 @@ local for now; a later Vercel frontend will use the same `API_URL` +
   `TRUST_CF_CONNECTING_IP=true` only when the API is exclusively behind
   Cloudflare, such as the wiring B host connector below.
 - Provider budgets are separate (Yahoo 350 ms spacing, Stooq 1 s, EDGAR
-  200 ms across both SEC hosts, FRED 500 ms, ECB and Treasury 1 s each;
+  200 ms across both SEC hosts, FRED 500 ms, ECB, Treasury and each RSS
+  endpoint 1 s each;
   see `docs/data-sources.md` and
   `api/meridian/providers/limits.py`). The edge limits are there so abuse
   or a leaked key cannot drain those upstream budgets.
@@ -60,7 +61,12 @@ local for now; a later Vercel frontend will use the same `API_URL` +
    for the macro dashboard. Set it in the API host's `.env` only and
    recreate the API container. Without it, `503 not_configured` on macro
    requests is expected. The shared secret is still required.
-5. Choose one Cloudflare Tunnel wiring below: a Compose-managed connector
+5. Headlines need no key. For local tone scoring, run the [one-time setup](../README.md#quickstart)
+   on the API host after building the image. Model files live in the
+   `market-data` volume under `models/`; the SQLite backup below includes
+   saved scores only. On small machines set `SENTIMENT_MODEL=off` before
+   building to omit the CPU inference runtime.
+6. Choose one Cloudflare Tunnel wiring below: a Compose-managed connector
    or an existing host connector.
 
 ### Tunnel wiring A — Compose-managed connector

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Macro } from "./Macro";
+import { News } from "./News";
 import { Panel } from "./Panel";
 import { SessionStrip } from "./SessionStrip";
 import { ShortcutList } from "./ShortcutList";
@@ -10,19 +11,31 @@ import { Watchlist } from "./Watchlist";
 export default async function Page({ searchParams }: PageProps<"/">) {
   const { cmd } = await searchParams;
   const input = (Array.isArray(cmd) ? cmd[0] : cmd) ?? "";
-  const { code, label } = resolveCommand(input);
+  const command = resolveCommand(input);
+  const { code, label } = command;
   if (code === "SECURITY") return <Security key={label} symbol={label} />;
   if (code === "UNKNOWN") return <NearMatches key={input} query={input.slice(0, 80)} />;
   const local = { source: "Meridian", asOf: new Date().toISOString() };
-  const messages = {
-    NEWS: "No news feed is connected to this workspace.",
-    EARN: "No earnings calendar is connected to this workspace.",
-  };
   const dashboard = code === "DASH";
   const watch = code === "WATCH";
   const macro = code === "MACRO";
   const help = code === "HELP";
   const directory = functions.filter((item) => item.code !== code);
+  const links = (
+    <Panel title="Functions" state={{ ...local, status: "ok", data: directory }}>
+      {(items) => (
+        <nav aria-label="Functions">
+          {items.map((item) => (
+            <Link className="function-row" key={item.code} href={commandHref(item.code)}>
+              <code>{item.code}</code>
+              <span>{help && item.code === "NEWS" ? "Headlines · NEWS NVDA" : item.label}</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          ))}
+        </nav>
+      )}
+    </Panel>
+  );
 
   return (
     <>
@@ -35,7 +48,7 @@ export default async function Page({ searchParams }: PageProps<"/">) {
           <SessionStrip />
         </div>
       )}
-      <div className={macro ? "workspace macro-workspace" : "workspace"}>
+      <div className={macro ? "workspace macro-workspace" : "workspace"} data-view={code}>
         {dashboard && (
           <div className="grid gap-4">
             <Watchlist manage={false} />
@@ -57,27 +70,18 @@ export default async function Page({ searchParams }: PageProps<"/">) {
         )}
         {watch && <Watchlist />}
         {macro && <Macro />}
+        {code === "NEWS" && <News symbol={"symbol" in command ? command.symbol : undefined} />}
         {help && (
           <Panel title="Keyboard shortcuts" state={{ ...local, status: "ok", data: shortcuts }}>
             {(items) => <ShortcutList items={items} />}
           </Panel>
         )}
-        {(code === "NEWS" || code === "EARN") && (
-          <Panel title={label} state={{ ...local, status: "empty", reason: messages[code] }} />
+        {code === "EARN" && (
+          <Panel title={label} state={{
+            ...local, status: "empty", reason: "No earnings calendar is connected to this workspace.",
+          }} />
         )}
-        <Panel title="Functions" state={{ ...local, status: "ok", data: directory }}>
-          {(items) => (
-            <nav aria-label="Functions">
-              {items.map((item) => (
-                <Link className="function-row" key={item.code} href={commandHref(item.code)}>
-                  <code>{item.code}</code>
-                  <span>{help && item.code === "NEWS" ? "Headlines · NEWS NVDA" : item.label}</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
-              ))}
-            </nav>
-          )}
-        </Panel>
+        {dashboard ? <div className="grid gap-4"><News compact />{links}</div> : links}
       </div>
     </>
   );

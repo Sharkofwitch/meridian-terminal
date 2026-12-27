@@ -54,6 +54,17 @@ jobs:
           test "$missing" = 401
           test "$wrong" = 401
           test "$valid" = 200
+      - name: Check CPU inference runtime without downloading weights
+        run: |
+          docker compose exec -T -e HF_HUB_OFFLINE=1 api .venv/bin/python - <<'PY'
+          from pathlib import Path
+          import torch
+          from transformers import BertForSequenceClassification, BertTokenizer
+          from meridian.providers.finbert import FinBERT
+          assert torch.version.cuda is None
+          assert not FinBERT(Path("data")).available
+          print("CPU runtime:", torch.__version__, BertForSequenceClassification.__name__, BertTokenizer.__name__)
+          PY
       - name: Desktop and phone browsers
         working-directory: web
         run: |

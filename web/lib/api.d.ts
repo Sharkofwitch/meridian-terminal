@@ -157,6 +157,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sentiment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** News */
+        get: operations["news_sentiment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** News */
+        get: operations["news_news_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -242,8 +276,67 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** FeedStatus */
+        FeedStatus: {
+            /** Source */
+            source: string;
+            /**
+             * Asof
+             * Format: date-time
+             */
+            asOf: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "stale" | "error";
+            /** Reason */
+            reason?: string | null;
+            /** Stalesince */
+            staleSince?: string | null;
+        };
         /** @enum {string} */
         Frequency: "daily" | "monthly" | "quarterly";
+        /** Headline */
+        Headline: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Url
+             * Format: uri
+             */
+            url: string;
+            /** Publisher */
+            publisher: string;
+            /**
+             * Publishedat
+             * Format: date-time
+             */
+            publishedAt: string;
+            /** Source */
+            source: string;
+            sentiment?: components["schemas"]["SentimentScore"] | null;
+        };
+        /** HeadlineTone */
+        HeadlineTone: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "pending" | "unavailable" | "off" | "empty";
+            /** Model */
+            model: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Positive */
+            positive: number;
+            /** Neutral */
+            neutral: number;
+            /** Negative */
+            negative: number;
+        };
         /** Health */
         Health: {
             /**
@@ -433,6 +526,27 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** MarketResponse[NewsSnapshot] */
+        MarketResponse_NewsSnapshot_: {
+            data: components["schemas"]["NewsSnapshot"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** MarketResponse[Quote] */
         MarketResponse_Quote_: {
             data: components["schemas"]["Quote"];
@@ -496,6 +610,29 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** NewsSnapshot */
+        NewsSnapshot: {
+            /** Symbol */
+            symbol: string | null;
+            topic: components["schemas"]["NewsTopic"] | null;
+            /**
+             * Windowstart
+             * Format: date-time
+             */
+            windowStart: string;
+            /**
+             * Windowend
+             * Format: date-time
+             */
+            windowEnd: string;
+            /** Feeds */
+            feeds: components["schemas"]["FeedStatus"][];
+            /** Headlines */
+            headlines: components["schemas"]["Headline"][];
+            tone: components["schemas"]["HeadlineTone"];
+        };
+        /** @enum {string} */
+        NewsTopic: "market" | "rates";
         Price: number;
         /** Problem */
         Problem: {
@@ -561,6 +698,19 @@ export interface components {
             name?: string | null;
             /** Exchange */
             exchange?: string | null;
+        };
+        /** SentimentScore */
+        SentimentScore: {
+            label: components["schemas"]["Tone"];
+            /** Score */
+            score: number;
+            /** Model */
+            model: string;
+            /**
+             * Scoredat
+             * Format: date-time
+             */
+            scoredAt: string;
         };
         /** Statement */
         Statement: {
@@ -628,6 +778,8 @@ export interface components {
             financingCashFlow?: number | null;
         };
         Timestamp: string;
+        /** @enum {string} */
+        Tone: "positive" | "neutral" | "negative";
         /** YieldCurve */
         YieldCurve: {
             /** Points */
@@ -1233,6 +1385,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketResponse_SearchResults_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    news_sentiment_get: {
+        parameters: {
+            query?: {
+                symbol?: string | null;
+                topic?: components["schemas"]["NewsTopic"] | null;
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_NewsSnapshot_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    news_news_get: {
+        parameters: {
+            query?: {
+                symbol?: string | null;
+                topic?: components["schemas"]["NewsTopic"] | null;
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_NewsSnapshot_"];
                 };
             };
             /** @description Not Found */

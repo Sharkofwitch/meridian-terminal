@@ -3,12 +3,11 @@
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
 design language. Display only. The dashboard opens with the session
 strip — Tokyo, Frankfurt, London and New York regular hours as a
-24-hour band on your local day — followed by your watchlist and a macro
-summary. Look up a company, inspect a delayed quote, compare price and
-volume on a candlestick chart, and check financial statements and ratios
-against SEC filings.
-The `HELP` directory also links to the other functions, which explain
-what is missing until their [roadmap](docs/roadmap.md) slices.
+24-hour band on your local day — followed by your watchlist, a macro
+summary and market headlines. Look up a company, inspect a delayed quote,
+compare price and volume on a candlestick chart, check financial statements
+and ratios against SEC filings and see how a local model classifies each
+headline. `HELP` opens the function directory.
 
 ## Quickstart
 
@@ -19,6 +18,7 @@ git clone https://github.com/Sharkofwitch/meridian-terminal
 cd meridian-terminal
 cp .env.example .env
 # Edit .env and set API_SHARED_SECRET (for example: openssl rand -hex 32).
+# On small machines, set SENTIMENT_MODEL=off before building.
 chmod 600 .env
 docker compose up --build
 ```
@@ -41,6 +41,32 @@ in `FRED_API_KEY` in the same `.env` and recreate the API with
 `docker compose up --build`. Only the API container receives the provider
 key. With no key, both macro views explain how to enable them and the
 API makes no macro requests. Other panels work independently.
+
+**News works without provider keys or model weights.** `NEWS` opens the market
+feed; `NEWS NVDA` opens a ticker feed. The dashboard and security pages
+show the first four headlines. Each title opens the publisher’s story
+in a new tab, sometimes via Google News. The panel timestamp is the
+latest successful feed check; individual times are publication times.
+Feeds are cached independently for 15 minutes.
+
+For **local headline tone**, keep `SENTIMENT_MODEL=ProsusAI/finbert` in
+`.env`. With the API image built, run this once from another terminal:
+
+```sh
+docker compose run --rm --no-deps api .venv/bin/python -m meridian.providers.finbert
+```
+
+This downloads [FinBERT](https://huggingface.co/ProsusAI/finbert)
+(about 438 MB of weights, personal non-commercial use) into the local
+volume and checks an example. Reopen `NEWS` to see the scores. Model
+loading and inference run in the background. The feed stays readable
+during setup and failures. `SENTIMENT_MODEL=off` skips the runtime at
+build time and hides any saved scores; rebuild after changing the setting.
+
+Each label shows the model’s probability for its most likely class.
+The distribution counts only scored titles among the newest 20 distinct
+headlines in the seven days ending at the last feed check. Read the
+inputs alongside the counts. See [coverage and limitations](docs/data-sources.md#6-news--yahoo-finance-rss--google-news-rss).
 
 The homelab API deployment behind Cloudflare Tunnel is documented in
 [docs/homelab.md](docs/homelab.md).
@@ -111,6 +137,15 @@ Python 3.12 if needed. Copy `.env.example` to `.env` and set
 uv run --env-file .env --project api --locked uvicorn meridian.main:app --app-dir api --reload --reload-dir api
 ```
 
+For scoring in standalone mode, use these commands **instead of the API
+command above**. The first is a one-time download. Both commands use the
+same `DATA_DIR` and install the optional CPU runtime.
+
+```sh
+PYTHONPATH=api uv run --env-file .env --project api --locked --extra sentiment python -m meridian.providers.finbert
+uv run --env-file .env --project api --locked --extra sentiment uvicorn meridian.main:app --app-dir api --reload --reload-dir api
+```
+
 ```sh
 # Web: export only the proxy settings from root .env
 . ./.env
@@ -126,7 +161,7 @@ need that header; without it every route except `/health` returns `401`.
 The schema at `127.0.0.1:8000/openapi.json` requires the header too:
 `curl -H "X-Meridian-Key: $API_SHARED_SECRET" http://127.0.0.1:8000/openapi.json`.
 Standalone data defaults to `./data/`. To supply `DATA_DIR`,
-`SEC_USER_AGENT`, `STOOQ_API_KEY`, `FRED_API_KEY` or `API_SHARED_SECRET`, use
+`SEC_USER_AGENT`, `STOOQ_API_KEY`, `FRED_API_KEY`, `SENTIMENT_MODEL` or `API_SHARED_SECRET`, use
 `.env.example` as a template and `--env-file .env` (API/live smoke) or
 source `.env` and export the proxy settings (web). Compose passes provider
 settings to the API, shares the proxy secret and uses its named volume.
@@ -163,6 +198,9 @@ LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-macro
 # With FRED_API_KEY configured on the API:
 LIVE_FRED=1 pnpm --dir web test tests/macro.spec.ts
+# Market and ticker RSS through the running API:
+uv run --project api --locked python scripts/smoke.py --live-news
+LIVE_NEWS=1 pnpm --dir web test tests/news.spec.ts
 ```
 
 The script reports the result of a direct AAPL probe for each provider
@@ -175,8 +213,10 @@ exercises the histories and formulas for the three example issuers and
 the coverage state for `SAP.DE`. `--live` includes the macro probes.
 `--live-macro` checks the public ECB and Treasury sources directly.
 With a key in `.env`, it also checks FRED and all rows through the proxy.
-`LIVE_FRED` exercises the configured browser view. Screenshots go to
-`web/test-results/`.
+`LIVE_FRED` exercises the configured browser view. `--live` also includes
+`--live-news`, which checks both RSS sources, publication times, unique
+inputs and the scoring state. Screenshots go to `web/test-results/`.
+Keep live captures private.
 
 ## Architecture in one paragraph
 
@@ -217,8 +257,10 @@ calendar). Full matrix with limits and fallbacks:
 - **Delay varies.** Yahoo can omit an exact delay. Stooq supplies end-of-day
   data only and may require verification or a free key. The terminal keeps
   the last good reading if both sources fail. See [coverage and timing](docs/data-sources.md).
-- **Sentiment is a toy with a lab coat.** FinBERT scores headline tone, not
-  truth, not future returns. Shown with its inputs, never as a signal.
+- **Headline tone is model output.** A classifier can miss context or
+  misread neutral language. Its probabilities describe the title alone.
+  RSS search can also match unrelated companies, especially short tickers.
+  Keep the feeds and model for personal, non-commercial use.
 - **Fundamentals cover USD US GAAP 10-K and 10-Q data.** Only reported or
   reproducible values appear. Missing cells show a dash. Foreign listings,
   indices and unsupported filings can still have prices and charts.

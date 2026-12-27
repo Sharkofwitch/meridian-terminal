@@ -16,6 +16,7 @@ from .models import (
     Observations,
     Quote,
     ReleaseCalendar,
+    RssFeed,
     SearchResults,
     TickerIndex,
     Timestamp,
@@ -38,6 +39,7 @@ class Cache[
     | Filings
     | Observations
     | ReleaseCalendar
+    | RssFeed
     | TreasuryRates
 ]:
     def __init__(

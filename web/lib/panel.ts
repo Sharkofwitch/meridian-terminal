@@ -3,8 +3,17 @@ import type { components } from "./api";
 type Stamp = Pick<components["schemas"]["Envelope_Health_"], "source" | "asOf">;
 
 export function failureMessage(error: components["schemas"]["Problem"]) {
-  return error.message + (error.retryAfter && error.code !== "not_found"
-    ? ` Try again in ${error.retryAfter} s.` : "");
+  const seconds = error.retryAfter;
+  if (!seconds || error.code === "not_found") return error.message;
+  if (seconds < 600) return `${error.message} Try again in ${seconds} s.`;
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  const wait = [
+    days && `${days} d`, hours && `${hours} h`,
+    minutes && `${minutes} min`, seconds % 60 && `${seconds % 60} s`,
+  ].filter(Boolean).join(" ");
+  return `${error.message} Try again in ${wait}.`;
 }
 
 export type PanelState<T> = Stamp &

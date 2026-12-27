@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -27,14 +28,19 @@ from .models import (
     MacroDashboard,
     MacroSeries,
     MarketResponse,
+    NewsSnapshot,
+    NewsTopic,
     Quote,
     Range,
     SearchResults,
     Symbol,
 )
+from .news import News
 from .providers import SourceError, failure
 from .providers.edgar import Edgar
+from .providers.finbert import MODEL, FinBERT
 from .providers.macro import MacroSources
+from .providers.news import GoogleRSS, YahooRSS
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
 from .security import (
@@ -44,6 +50,7 @@ from .security import (
     client_address,
     cloudflare_trusted,
 )
+from .sentiment import Sentiment
 
 
 @asynccontextmanager
@@ -53,6 +60,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     path = directory / "market.sqlite"
     app.state.market = Market(path, Yahoo(directory), Stooq())
     app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
+    setting = os.getenv("SENTIMENT_MODEL", MODEL).strip()
+    if setting not in (MODEL, "off"):
+        logging.getLogger(__name__).warning(
+            "Unsupported SENTIMENT_MODEL. Scoring disabled. Set %s or off.", MODEL
+        )
+    sentiment = Sentiment(path, FinBERT(directory) if setting == MODEL else None)
+    app.state.news = News(path, (YahooRSS(), GoogleRSS()), sentiment)
     app.state.coarse_limiter = EdgeLimiter(limit=COARSE_RATE_LIMIT)
     app.state.limiter = EdgeLimiter()
     key = os.getenv("FRED_API_KEY", "").strip()
@@ -66,6 +80,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        if sentiment.job:
+            with suppress(TimeoutError):
+                async with asyncio.timeout(10):
+                    await sentiment.job
 
 
 app = FastAPI(title="Meridian", version="1", lifespan=lifespan)
@@ -281,6 +299,22 @@ async def search(
     if not q.strip():
         raise HTTPException(422, "Enter a symbol or company name.")
     return await service.search(q.strip(), wait)
+
+
+@routes.get("/news")
+@routes.get("/sentiment")
+async def news(
+    request: Request,
+    symbol: str | None = None,
+    topic: NewsTopic | None = None,
+    wait: bool = False,
+) -> MarketResponse[NewsSnapshot]:
+    if symbol is not None and topic is not None:
+        raise HTTPException(422, "Choose either a ticker or a news topic.")
+    service: News = request.app.state.news
+    return await service.get(
+        normalize(symbol) if symbol is not None else None, topic or "market", wait
+    )
 
 
 app.include_router(routes)

@@ -10,6 +10,7 @@ import type { PanelState } from "../lib/panel";
 import { useMarket, value } from "../lib/useMarket";
 import { commandHref, companyMatch, functions } from "./commands";
 import { Fundamentals } from "./Fundamentals";
+import { News } from "./News";
 import { Panel } from "./Panel";
 import { WatchToggle } from "./Watchlist";
 
@@ -135,6 +136,7 @@ export function Security({ symbol }: { symbol: string }) {
         {(series) => <PriceChart key={range} series={series} selected={selected} />}
       </Panel>
       <Fundamentals state={fundamentals} />
+      <News compact symbol={symbol} />
     </div>
   );
 }

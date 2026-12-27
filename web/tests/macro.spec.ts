@@ -1,6 +1,9 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import type { components } from "../lib/api";
 import { withoutMacroKey } from "./macro-config";
+import { withoutNews } from "./news";
+
+test.beforeEach(({ page }) => withoutNews(page));
 
 type Schema = components["schemas"];
 const dashboard = "**/api/macro/dashboard*";

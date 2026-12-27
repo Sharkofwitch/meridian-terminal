@@ -1,10 +1,14 @@
 services:
   api:
-    build: ./api
+    build:
+      context: ./api
+      args:
+        SENTIMENT_MODEL: ${SENTIMENT_MODEL:-ProsusAI/finbert}
     restart: unless-stopped
     environment:
       STOOQ_API_KEY: ${STOOQ_API_KEY:-}
       FRED_API_KEY: ${FRED_API_KEY:-}
+      SENTIMENT_MODEL: ${SENTIMENT_MODEL:-ProsusAI/finbert}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
       API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
       TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-}
