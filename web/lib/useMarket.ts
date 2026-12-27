@@ -10,6 +10,7 @@ type Responses = {
   bars: Schema["MarketResponse_History_"];
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
   macro: Schema["MarketResponse_MacroDashboard_"];
+  news: Schema["MarketResponse_NewsSnapshot_"];
   search: Schema["MarketResponse_SearchResults_"];
 };
 
@@ -78,7 +79,9 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
           show({ status: "ok", data, source, asOf, retry });
         }
         if (refreshing && !wait) return void read(true);
-        due = stale ? Date.now() + 60000 : Date.parse(expiresAt);
+        // A stale RSS timestamp can predate a new batch of local scores.
+        const scoring = "tone" in data && data.tone.status === "pending";
+        due = stale ? Date.now() + (scoring ? 3000 : 60000) : Date.parse(expiresAt);
         timer = setTimeout(onVisible, Math.max(1000, due - Date.now() + 100));
       } catch {
         if (!controller.signal.aborted) fail({

@@ -7,10 +7,12 @@ from ..models import (
     Failure,
     Filings,
     History,
+    NewsTopic,
     Observations,
     Problem,
     Quote,
     ReleaseCalendar,
+    RssFeed,
     SearchResults,
     TickerIndex,
     TreasuryRates,
@@ -42,6 +44,12 @@ class MacroProvider(Protocol):
     def releases(self, release_id: int, now: datetime) -> ReleaseCalendar: ...
 
     def treasury(self, today: date) -> TreasuryRates: ...
+
+
+class NewsProvider(Protocol):
+    name: str
+
+    def fetch(self, symbol: str | None, topic: NewsTopic) -> RssFeed: ...
 
 
 @dataclass

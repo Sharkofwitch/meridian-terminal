@@ -50,7 +50,7 @@ export function resolveCommand(input: string) {
   if (fn) return fn;
   const parts = command.split(/\s+/);
   if (parts.length === 2 && parts[0] === "NEWS" && symbolPattern.test(parts[1])) {
-    return { code: "NEWS", label: `Headlines · ${parts[1]}` } as const;
+    return { code: "NEWS", label: `Headlines · ${parts[1]}`, symbol: parts[1] } as const;
   }
   if (symbolPattern.test(command)) return { code: "SECURITY", label: command } as const;
   return { code: "UNKNOWN", label: "Not found" } as const;

@@ -49,11 +49,16 @@ missing release date has an explanation; a missing observation or
 maturity leaves a gap. Each reading and the curve can fail independently.
 
 ### F6 News + sentiment
-Source: Yahoo/Google RSS + FinBERT. Criterion: per-ticker and dashboard
-headlines with publisher + time, link-out; per-headline sentiment label +
-score; aggregate gauge shows n headlines, window, and the distribution —
-never a bare number; model name labelled; `SENTIMENT_MODEL=off` degrades
-cleanly.
+Source: Yahoo Finance RSS, Google News RSS and local FinBERT. Criterion:
+`NEWS` and `NEWS NVDA` open market and ticker feeds. The dashboard and
+security page link from their first four stories to the full input list.
+Every headline names the publisher or article host and publication time
+and links out. The model labels each scored title with its most probable
+class and probability. The gauge names the model, scored count, total
+headlines, seven-day window and distribution. The same title reuses its
+saved score after restart. A missing model or `SENTIMENT_MODEL=off`
+leaves headlines readable. A failed feed keeps its last successful
+reading and reports the failure independently of the other feed.
 
 ### F7 Design system & states
 Source: `design.md`. Criterion: light/dark, tokens implemented as CSS

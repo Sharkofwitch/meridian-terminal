@@ -198,25 +198,49 @@ separately. Dates can change and a decision can precede its effective rate.
 
 ## 6. News — Yahoo Finance RSS + Google News RSS
 
-- **Delivers:** per-ticker headlines (Yahoo RSS `rss2` finance feeds),
-  topic headlines (Google News RSS search feeds). Title, publisher, link,
-  timestamp. No full text — link out, always.
-- **Auth:** none. **Limits:** cache 15 min, dedupe by URL/title similarity,
-  respect publisher attribution.
-- **Fallback:** each feed backs up the other; empty state is designed.
+- **Coverage:** the API reads Yahoo Finance’s `rss/2.0/headline` and Google
+  News’s US English RSS search. Ticker queries pair the Yahoo symbol with
+  a quoted ticker and “stock” on Google. Market coverage pairs the S&P 500,
+  Nasdaq Composite and Dow index feeds with “stock market”. The `rates`
+  topic uses `^TNX`, `^IRX` and “interest rates”. These are search results.
+  A match does not establish an issuer relationship; short symbols and
+  non-US listings can produce noise or no coverage.
+- **Attribution:** display the published title, link, publisher and time.
+  Remove Google’s trailing attribution when it matches the source field.
+  Where Yahoo omits a publisher, show the article’s host. Publication
+  times come from timezone-aware RSS dates. The API never fetches article
+  bodies. Google links may redirect through the aggregator. Both feeds
+  are for a private personal reader; do not redistribute their content.
+- **Budget:** no keys. Each endpoint has its own one-second spacing,
+  seven-second request budget, bounded retry and cooldown on `429`.
+  Cache each source and query for 15 minutes. A second view shares the
+  same refresh. A failed refresh retains the last good items with their
+  original check time; a missing source leaves the other usable.
+- **Selection:** use the seven days through the most recent successful
+  feed check. Remove duplicates by article URL (ignoring tracking) and
+  headline similarity across feeds, keeping the newest first. Show up
+  to 20 inputs. Rewrites may survive deduplication. No coverage and an
+  unreachable feed have different states.
 
 ## 7. FinBERT — headline sentiment
 
-- **Model:** `ProsusAI/finbert` on Hugging Face (~440 MB), fine-tuned for
-  financial text; outputs positive/negative/neutral with probabilities.
-- **Runtime:** transformers + torch in the data service, CPU is fine for
-  headline volume; score once, store forever. `SENTIMENT_MODEL=off`
-  disables it on small machines; panels degrade to unscored headlines.
-- **Alternatives:** smaller distilled financial models, or lexicon scoring
-  (VADER/Loughran-McDonald) as a zero-download fallback — label which one
-  produced a score, always.
-- **Honesty rule:** sentiment = headline tone, shown with the headlines
-  that produced it. Never a signal, never aggregated into "buy".
+- **Model:** [ProsusAI/finbert](https://huggingface.co/ProsusAI/finbert/tree/0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031),
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+  Setup downloads only the pinned configuration, vocabulary, tokenizer
+  metadata and safetensors weights. The API verifies the weights against
+  the published SHA-256 and checks the label order on first load. The
+  weights remain on the host. See [setup](../README.md#quickstart).
+- **Runtime:** the `sentiment` extra installs Transformers and CPU
+  PyTorch. Only explicit setup downloads the model. Inference uses local
+  files and the displayed title alone. A missing model, failed batch or
+  `SENTIMENT_MODEL=off` leaves the feed usable. There is no substitute
+  classifier. The off setting also suppresses cached scores.
+- **Interpretation:** positive, neutral and negative describe headline
+  tone. Each probability is the highest of three softmax outputs; low
+  confidence can still win. The distribution counts labels, giving each
+  scored title equal weight. Unscored items stay visible and contribute
+  to no class. These estimates cannot establish accuracy or predict a
+  return. The underlying inputs stay accessible alongside the gauge.
 
 ## 8. Optional free tiers (stage 2+, only if a gap is proven)
 

@@ -2,7 +2,14 @@ from datetime import date, datetime
 from math import nextafter
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, FiniteFloat, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    FiniteFloat,
+    HttpUrl,
+    model_validator,
+)
 
 type Timestamp = AwareDatetime | date
 Symbol = Annotated[str, Field(pattern=r"^\^?[A-Z0-9][A-Z0-9.-]{0,18}(?:=[A-Z])?$")]
@@ -245,3 +252,63 @@ class YieldCurve(BaseModel):
 class MacroDashboard(BaseModel):
     series: list[MarketResponse[MacroSeries] | MacroFailure]
     curve: MarketResponse[YieldCurve] | Failure
+
+
+type NewsTopic = Literal["market", "rates"]
+type Tone = Literal["positive", "neutral", "negative"]
+
+
+class SentimentScore(BaseModel):
+    label: Tone
+    score: FiniteFloat = Field(ge=0, le=1)
+    model: str
+    scoredAt: AwareDatetime
+
+
+class Headline(BaseModel):
+    id: str
+    title: str = Field(min_length=1, max_length=500)
+    url: HttpUrl
+    publisher: str = Field(min_length=1, max_length=160)
+    publishedAt: AwareDatetime
+    source: str
+    sentiment: SentimentScore | None = None
+
+    @model_validator(mode="after")
+    def public_link(self) -> Self:
+        if self.url.username or self.url.password:
+            raise ValueError("Unexpected credentials in article URL")
+        return self
+
+
+class RssFeed(BaseModel):
+    source: str
+    asOf: AwareDatetime
+    headlines: list[Headline]
+
+
+class FeedStatus(BaseModel):
+    source: str
+    asOf: AwareDatetime
+    status: Literal["ok", "stale", "error"]
+    reason: str | None = None
+    staleSince: AwareDatetime | None = None
+
+
+class HeadlineTone(BaseModel):
+    status: Literal["ready", "pending", "unavailable", "off", "empty"]
+    model: str | None
+    reason: str | None
+    positive: int
+    neutral: int
+    negative: int
+
+
+class NewsSnapshot(BaseModel):
+    symbol: Symbol | None
+    topic: NewsTopic | None
+    windowStart: AwareDatetime
+    windowEnd: AwareDatetime
+    feeds: list[FeedStatus]
+    headlines: list[Headline]
+    tone: HeadlineTone

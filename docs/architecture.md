@@ -47,8 +47,9 @@ Ratio        { value, unit, formula, reason? }
 CompanyFacts { cik, symbol, name, annual[], quarterly[], ratios{}, quote?, valuationNote?, asOf, source }
 MacroSeries  { id, title, frequency, unit, points[{t, v?}], value, change?, previousAsOf?, nextRelease?, releaseNote?, note?, asOf, source }
 MacroDashboard { series: (MarketResponse<MacroSeries> | MacroFailure)[], curve: MarketResponse<YieldCurve> | Failure }
-Headline     { id, title, url, publisher, publishedAt, symbols[] }
-Sentiment    { headlineId, label, score, model, scoredAt }
+Headline     { id, title, url, publisher, publishedAt, source, sentiment? }
+SentimentScore { label, score, model, scoredAt }
+NewsSnapshot { symbol?, topic?, windowStart, windowEnd, feeds[], headlines[], tone }
 PanelState   { status: ok | stale | error | empty, data?, asOf?, reason? }
 ```
 
@@ -115,6 +116,25 @@ boundary, within a minute on partial failure. A calendar outage affects
 only the date column. If the API itself goes away, the browser keeps the
 last snapshot and marks both panels stale. See [macro sources](data-sources.md#4-fred--macro-series).
 
+Slice 5 returns the same snapshot at `/news` and `/sentiment` so a
+distribution always travels with its exact inputs. The default topic
+is `market`; supply either a ticker or a curated topic (`market` or
+`rates`). Two `NewsProvider` reads run concurrently and share the RSS
+cache across both endpoints. Each source supplies its own check time,
+expiry and failure state. The snapshot `asOf` and window end are the
+latest successful check. If every source fails without a saved result,
+the request returns a failure envelope.
+
+The API reads saved scores after merging and selecting the newest
+headlines. The `sentiment` table in `market.sqlite` keys each result by
+model revision and a digest of the exact input title. This shares work
+across symbols, topics and restarts, while changed titles get new scores.
+The standard single API worker runs one local scoring batch at a time,
+outside the event loop. It rechecks the cache before inference and
+commits results in one transaction. A pending view checks back after
+three seconds without bypassing the RSS cache. Failures back off for
+five minutes. The off setting skips all model and score reads.
+
 ## API surface (data service, v1)
 
 ```text
@@ -124,8 +144,8 @@ GET /bars/{symbol}?range=1y&interval=1d
                                GET /bars?symbols=AAPL,MSFT&range=1m
 GET /fundamentals/{symbol}     statements + computed ratios
 GET /macro/{series_id}         GET /macro/dashboard   (curated set)
-GET /news?symbol=NVDA          GET /news?topic=rates
-GET /sentiment?symbol=NVDA     aggregate + per-headline scores
+GET /news?symbol=NVDA          GET /news?topic=market  (also rates)
+GET /sentiment?symbol=NVDA     same headlines, scores and distribution
 GET /search?q=apple            symbol/company resolution
 GET /earnings?from=&to=        calendar (stage 2)
 ```
@@ -137,7 +157,8 @@ its client types from it. No hand-maintained duplicate types.
 
 The browser uses the `/api` prefix. Its proxy allows only `/health`,
 `/quote/{symbol}`, `/quotes`, `/bars/{symbol}`, `/bars`, `/search`,
-`/fundamentals/{symbol}`, `/macro/dashboard` and `/macro/{series_id}`.
+`/fundamentals/{symbol}`, `/macro/dashboard`, `/macro/{series_id}`,
+`/news` and `/sentiment`.
 It rejects other paths locally with 404,
 including `/openapi.json`; access the schema directly on the data
 service with the shared-key header. Market responses add `expiresAt`,
@@ -157,7 +178,7 @@ and covers every path, including `/health` and rejected `401`s. After auth, a
 second fixed-window budget allows 60 requests per 60 s per client IP. Excess
 requests get `429` with `Retry-After` and `retryAfter`; upstream provider
 budgets apply separately (Yahoo 350 ms, Stooq 1 s, EDGAR 200 ms,
-FRED 500 ms, ECB and Treasury 1 s each). The Next.js
+FRED 500 ms, ECB, Treasury and each RSS endpoint 1 s each). The Next.js
 proxy derives the client IP from the first validated `X-Forwarded-For` hop
 supplied by its hosting edge and overwrites the server-side-only
 `X-Meridian-Client-IP` header, dropping any browser-supplied copy. The API
@@ -196,8 +217,8 @@ No key, no crash: a missing FRED key disables macro panels with a clear
 
 ## Testing seams
 
-- Provider parsers: fixture-based unit tests (recorded EDGAR/FRED/RSS
-  payloads, committed as fixtures without personal data).
+- Provider parsers: recorded EDGAR and FRED examples, plus synthetic RSS
+  items. Keep live feed captures and publisher headlines private.
 - Ratio math: pure functions, table-driven tests with hand-checked values.
 - API contract: schema tests against the OpenAPI document.
 - UI: behaviour tests for command bar routing and PanelState rendering;

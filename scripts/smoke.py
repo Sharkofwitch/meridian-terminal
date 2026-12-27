@@ -1,4 +1,4 @@
-"""Check both services. Opt into external probes with --live or --live-macro."""
+"""Check both services. Opt into providers with --live, --live-news or --live-macro."""
 
 import argparse
 import json
@@ -15,6 +15,7 @@ parser.add_argument("--live", action="store_true", help="contact external provid
 parser.add_argument(
     "--live-macro", action="store_true", help="probe only macro sources"
 )
+parser.add_argument("--live-news", action="store_true", help="probe only the RSS feeds")
 base = os.environ.get("BASE_URL", "http://127.0.0.1:3000")
 args = parser.parse_args()
 
@@ -31,6 +32,8 @@ for path, status, source in (
     ("/api/openapi.json", 404, "Meridian web"),
     ("/api/fundamentals/SAP.DE", 404, "SEC EDGAR"),
     ("/api/macro/UNKNOWN", 404, "Meridian API"),
+    ("/api/news?topic=unknown", 422, "Meridian API"),
+    ("/api/sentiment?symbol=!bad", 422, "Meridian API"),
 ):
     try:
         urlopen(base + path, timeout=8)
@@ -43,6 +46,39 @@ for path, status, source in (
         print(f"{path} {exc.code} · {source} · {body['asOf']} · ok")
     else:
         raise AssertionError(f"Unexpected success: {path}")
+
+if args.live or args.live_news:
+    for query in ("topic=market", "symbol=NVDA"):
+        path = f"/api/news?{query}&wait=true"
+        with urlopen(base + path, timeout=22) as response:
+            body = json.load(response)
+            data = body["data"]
+            items = data["headlines"]
+            assert 0 < len(items) <= 20 and not body["stale"]
+            assert {f["source"] for f in data["feeds"] if f["status"] == "ok"} == {
+                "Yahoo Finance RSS",
+                "Google News RSS",
+            }
+            assert data["windowEnd"] == body["asOf"]
+            start = datetime.fromisoformat(data["windowStart"])
+            end = datetime.fromisoformat(data["windowEnd"])
+            assert len({h["id"] for h in items}) == len(items)
+            for h in items:
+                assert start <= datetime.fromisoformat(h["publishedAt"]) <= end
+                assert h["title"] and h["source"] and h["publisher"]
+                assert h["url"].startswith(("http://", "https://"))
+            tone = data["tone"]
+            scores = [h["sentiment"] for h in items if h["sentiment"]]
+            for label in ("positive", "neutral", "negative"):
+                assert tone[label] == sum(s["label"] == label for s in scores)
+            for score in scores:
+                assert score["model"] == tone["model"] == "ProsusAI/finbert"
+                assert 0 <= score["score"] <= 1 and score["scoredAt"]
+            assert tone["status"] != "ready" or len(scores) == len(items)
+            print(
+                f"{path} {response.status} · {body['source']} · {body['asOf']} · "
+                f"{len(items)} headlines · {tone['status']} · {len(scores)} scored"
+            )
 
 if args.live or args.live_macro:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))

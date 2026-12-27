@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { components } from "../lib/api";
+import { withoutNews } from "./news";
+
+test.beforeEach(({ page }) => withoutNews(page));
 
 type Schema = components["schemas"];
 const source = "EDGAR fixture";

@@ -1,8 +1,10 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { withoutMacroKey } from "./macro-config";
+import { withoutNews } from "./news";
 
 test.beforeEach(({ page }) => withoutMacroKey(page));
+test.beforeEach(({ page }) => withoutNews(page));
 
 async function checkTheme(page: Page, theme: "light" | "dark") {
   const design = await readFile("../docs/design.md", "utf8");
