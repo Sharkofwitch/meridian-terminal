@@ -1,5 +1,8 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { withoutMacroKey } from "./macro-config";
+
+test.beforeEach(({ page }) => withoutMacroKey(page));
 
 async function checkTheme(page: Page, theme: "light" | "dark") {
   const design = await readFile("../docs/design.md", "utf8");
@@ -41,6 +44,7 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
   }
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Macro", exact: true })).toHaveAttribute("data-status", "empty");
   await expect(page.getByText("API reachable", { exact: false })).toBeVisible();
   await checkTheme(page, "light");
   await capture(page, info, "dashboard");
@@ -52,10 +56,11 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
   await page.route("**/api/health", (route) => route.abort());
   await page.reload();
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  const retryHealth = page.getByRole("contentinfo").getByRole("button", { name: "Retry" });
+  await expect(retryHealth).toBeVisible();
   await capture(page, info, "service-error");
   await page.unroute("**/api/health");
-  await page.getByRole("button", { name: "Retry" }).click();
+  await retryHealth.click();
   await expect(page.getByText(/API reachable/)).toBeVisible();
 });
 
@@ -141,7 +146,7 @@ test("footer health is rechecked, not a standing claim", async ({ page }) => {
   await expect(page.getByText(/API reachable · checked/)).toBeVisible();
   down = true;
   await page.clock.fastForward(61_000);
-  await expect(page.getByText(/Cannot reach the data service/)).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText("Cannot reach the data service.");
   await expect(page.getByText(/API reachable/)).toHaveCount(0);
   down = false;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

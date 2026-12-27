@@ -1,7 +1,21 @@
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from http import HTTPStatus
 from typing import Protocol
 
-from ..models import Filings, History, Quote, SearchResults, TickerIndex, Window
+from ..models import (
+    Failure,
+    Filings,
+    History,
+    Observations,
+    Problem,
+    Quote,
+    ReleaseCalendar,
+    SearchResults,
+    TickerIndex,
+    TreasuryRates,
+    Window,
+)
 
 
 class QuoteProvider(Protocol):
@@ -22,9 +36,30 @@ class FundamentalsProvider(Protocol):
     def facts(self, cik: int) -> Filings: ...
 
 
+class MacroProvider(Protocol):
+    def observations(self, series_id: str, today: date) -> Observations: ...
+
+    def releases(self, release_id: int, now: datetime) -> ReleaseCalendar: ...
+
+    def treasury(self, today: date) -> TreasuryRates: ...
+
+
 @dataclass
 class SourceError(Exception):
     source: str
     message: str
     status: int = 503
     retry_after: int | None = None
+    code: str | None = None
+
+
+def failure(exc: SourceError) -> Failure:
+    return Failure(
+        error=Problem(
+            code=exc.code or HTTPStatus(exc.status).name.lower(),
+            message=exc.message,
+            retryAfter=exc.retry_after,
+        ),
+        source=exc.source,
+        asOf=datetime.now(UTC),
+    )

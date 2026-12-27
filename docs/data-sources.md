@@ -133,20 +133,68 @@ the formula and explain what is needed.
 
 ## 4. FRED — macro series
 
-- **Delivers:** 800k+ series: policy rates (DFF, FEDFUNDS), Treasury yields
-  (DGS2/DGS10, T10Y2Y curve), CPI/PCE inflation, unemployment (UNRATE),
-  payrolls (PAYEMS), GDP, M2, credit spreads (BAMLH0A0HYM2), VIX (VIXCLS).
-- **Auth:** free API key (`FRED_API_KEY`). **Limits:** generous for personal
-  use; cache 6 h, scheduled refresh.
-- **Fallback:** ECB Data Portal for euro-area series (below); direct
-  Treasury/Fed CSVs for yields if FRED is down.
+`FRED_API_KEY` enables the macro views. Set a [free personal key](https://fred.stlouisfed.org/docs/api/api_key.html)
+in `.env`. The API requests [five years of observations](https://fred.stlouisfed.org/docs/api/fred/series_observations.html)
+and [published release dates](https://fred.stlouisfed.org/docs/api/fred/release_dates.html)
+including dates with no data yet. A release schedule does not guarantee
+availability on FRED. The IDs below are the entire public series set.
+
+| ID | Reading | Schedule |
+| --- | --- | --- |
+| `DFEDTARU` | Upper bound of the Fed target range, % | FOMC decisions |
+| `ECBDFR` | ECB deposit facility, % (direct ECB) | ECB decisions |
+| `DFF` | Effective federal funds rate, % | H.15, release 18 |
+| `DGS2`, `DGS10` | 2- and 10-year US constant maturity yields, % | H.15, 18 |
+| `T10Y2Y` | Locally calculated 10Y minus 2Y, percentage points | H.15, 18 |
+| `CPIAUCNS` | Monthly US CPI-U, unadjusted, year-over-year % (`units=pc1`) | CPI, 10 |
+| `UNRATE`, `PAYEMS` | Monthly unemployment rate (%) and nonfarm employment (thousands of jobs), seasonally adjusted | Employment Situation, 50 |
+| `GDP` | Quarterly nominal US GDP, seasonally adjusted annual rate, billions of dollars | GDP, 53 |
+| `VIXCLS` | Cboe VIX close, points | Cboe, 200 |
+| `DEXUSEU` | US dollars per euro | H.10, 17 |
+
+Change is the latest actual reading less the previous actual reading
+before display rounding. Changes in rates and inflation are percentage
+points. Monthly and quarterly dates denote periods. A missing FRED value
+(`.`) stays null. Explicit gaps always break the line. A Friday-to-Monday
+step is continuous for yields, the spread, VIX and FX; calendar-day
+rates also expect weekend observations. A missing latest reading is
+identified alongside the last available value. The spread requires the
+same observation date on both sides. A mismatch leaves it unavailable.
+
+The [US Treasury par yield table](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve)
+supplies the end-of-day curve. Maturities are categories (3M, 1Y, 2Y,
+5Y, 10Y, 30Y) from a single row. No maturity is backfilled. If FRED
+fails for 2Y or 10Y, that table also supplies the dated history when
+it covers at least the last cached date. The source change is labelled.
+
+**Local budgets:** SQLite cache and scheduled refresh every six hours.
+One queue for all FRED series and calendars (500 ms between starts,
+12 s operation deadline); ECB and Treasury have separate queues (1 s
+between starts, 7 s deadline). Each allows two concurrent operations,
+5 s network timeout and one transient retry after 500 ms. A 429 pauses
+the source for at least 60 s, respecting longer `Retry-After` seconds.
+Three consecutive failures pause it for 60 s. A FRED access rejection
+backs off for five minutes. Errors exclude upstream URLs and bodies.
+
+This product uses the FRED® API but is not endorsed or certified by the
+Federal Reserve Bank of St. Louis. See the [FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html)
+and individual series restrictions, particularly Cboe data.
 
 ## 5. ECB / Federal Reserve — euro rates and calendars
 
-- **Delivers:** ECB key rates, €STR, euro yield curve, HICP; Fed meeting
-  calendar, FOMC dates, SEP projections (manual/curated).
-- **Auth:** none (ECB SDMX API). **Role:** European macro panel so the
-  terminal is not US-only; meeting countdowns on the dashboard.
+The [ECB Data Portal](https://data.ecb.europa.eu/data/datasets/FM/FM.D.U2.EUR.4F.KR.DFR.LEV)
+supplies daily deposit facility rates directly by SDMX CSV, without a key.
+`api/meridian/decisions.json` lists the scheduled announcement dates from
+the [Federal Reserve](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
+through January 2028 and [ECB](https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html)
+through December 2028. The [revised FOMC schedule](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm)
+excludes the strategy-only October 2027 meeting from policy decisions.
+Review the file annually and on schedule changes. The UI explains when
+the published schedule runs out.
+
+Next date means strictly after the calendar's local day (New York for
+FOMC, Frankfurt for ECB, US Central for FRED). Today's event is shown
+separately. Dates can change and a decision can precede its effective rate.
 
 ## 6. News — Yahoo Finance RSS + Google News RSS
 

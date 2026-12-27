@@ -17,6 +17,7 @@ function clientIp(request: Request) {
 
 function allowed(path: string) {
   if (["/api/health", "/api/quotes", "/api/bars", "/api/search"].includes(path)) return true;
+  if (/^\/api\/macro\/(?:dashboard|[A-Z][A-Z0-9]{0,11})$/.test(path)) return true;
   const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
   try {
     return listing && symbolPattern.test(decodeURIComponent(listing[1]).toUpperCase());

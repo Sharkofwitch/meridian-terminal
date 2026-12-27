@@ -2,9 +2,8 @@ import asyncio
 import os
 import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
-from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated
 
@@ -16,6 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from .fundamentals import Fundamentals
+from .macro import SERIES, Macro
 from .market import Market
 from .models import (
     CompanyFacts,
@@ -24,15 +24,17 @@ from .models import (
     Health,
     History,
     Interval,
+    MacroDashboard,
+    MacroSeries,
     MarketResponse,
-    Problem,
     Quote,
     Range,
     SearchResults,
     Symbol,
 )
-from .providers import SourceError
+from .providers import SourceError, failure
 from .providers.edgar import Edgar
+from .providers.macro import MacroSources
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
 from .security import (
@@ -53,22 +55,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
     app.state.coarse_limiter = EdgeLimiter(limit=COARSE_RATE_LIMIT)
     app.state.limiter = EdgeLimiter()
-    yield
+    key = os.getenv("FRED_API_KEY", "").strip()
+    macro = Macro(path, MacroSources(key)) if key else None
+    app.state.macro = macro
+    task = asyncio.create_task(macro.schedule()) if macro else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(title="Meridian", version="1", lifespan=lifespan)
-
-
-def failure(exc: SourceError) -> Failure:
-    return Failure(
-        error=Problem(
-            code=HTTPStatus(exc.status).name.lower(),
-            message=exc.message,
-            retryAfter=exc.retry_after,
-        ),
-        source=exc.source,
-        asOf=datetime.now(UTC),
-    )
 
 
 def edge_error(
@@ -245,6 +245,33 @@ async def fundamentals(
 ) -> MarketResponse[CompanyFacts]:
     service: Fundamentals = request.app.state.fundamentals
     return await service.get(normalize(symbol), wait)
+
+
+def macro(request: Request) -> Macro:
+    service: Macro | None = request.app.state.macro
+    if not service:
+        raise SourceError(
+            "FRED",
+            "Set FRED_API_KEY in .env and restart the API to enable macro data.",
+            code="not_configured",
+        )
+    return service
+
+
+@routes.get("/macro/dashboard")
+async def dashboard(
+    request: Request, wait: bool = False
+) -> MarketResponse[MacroDashboard]:
+    return await macro(request).dashboard(wait)
+
+
+@routes.get("/macro/{series_id}")
+async def series(
+    request: Request, series_id: str, wait: bool = False
+) -> MarketResponse[MacroSeries]:
+    if series_id not in SERIES:
+        raise HTTPException(404, "Unknown macro series.")
+    return await macro(request).series(series_id, wait)
 
 
 @routes.get("/search")

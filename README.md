@@ -3,9 +3,10 @@
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
 design language. Display only. The dashboard opens with the session
 strip — Tokyo, Frankfurt, London and New York regular hours as a
-24-hour band on your local day — and your watchlist. Look up a company,
-inspect a delayed quote, compare price and volume on a candlestick
-chart, and check financial statements and ratios against SEC filings.
+24-hour band on your local day — followed by your watchlist and a macro
+summary. Look up a company, inspect a delayed quote, compare price and
+volume on a candlestick chart, and check financial statements and ratios
+against SEC filings.
 The `HELP` directory also links to the other functions, which explain
 what is missing until their [roadmap](docs/roadmap.md) slices.
 
@@ -34,6 +35,12 @@ application name followed by a space and your real contact email, in
 quotes. EDGAR requires this identification. Run `docker compose up
 --build` again after changing it. Without a contact the panel explains how
 to configure one.
+
+For **macro data**, put a [free FRED API key](https://fred.stlouisfed.org/docs/api/api_key.html)
+in `FRED_API_KEY` in the same `.env` and recreate the API with
+`docker compose up --build`. Only the API container receives the provider
+key. With no key, both macro views explain how to enable them and the
+API makes no macro requests. Other panels work independently.
 
 The homelab API deployment behind Cloudflare Tunnel is documented in
 [docs/homelab.md](docs/homelab.md).
@@ -65,6 +72,16 @@ downloads `meridian-watchlist.json`; **Import JSON** validates the
 whole file before replacing the list, so a bad file changes nothing.
 The list survives reloads; clearing site data or **Clear** removes it.
 
+Open **Macro** with `g m`, `MACRO`, or **Open macro** on the dashboard.
+The full table shows policy rates, the US yield spread, inflation, labour
+data, GDP, VIX and EUR/USD. Compare the latest two observations, scan
+five-year histories and check the next scheduled release or policy
+decision. Dates beside values identify the observation period. The
+separate end-of-day yield curve uses six maturities from a single
+Treasury publication. Missing readings leave gaps. Data refreshes every
+six hours; a failed refresh marks the affected reading stale with its
+original date and a retry control. See [sources, units and calendars](docs/data-sources.md#4-fred--macro-series).
+
 Use `1`–`7` for **1D, 1W, 1M, 6M, 1Y, 5Y, MAX**. Toggle SMA 50/200,
 EMA 20, RSI 14 and MACD with the buttons. Hover or tap a candle to see
 its values, or Tab to the plot and use the arrow keys, Home and End.
@@ -95,8 +112,9 @@ uv run --env-file .env --project api --locked uvicorn meridian.main:app --app-di
 ```
 
 ```sh
-# Web on 127.0.0.1:3000 (same API_SHARED_SECRET, loaded from root .env)
-set -a; . ./.env; set +a
+# Web: export only the proxy settings from root .env
+. ./.env
+export API_SHARED_SECRET API_URL
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev
 ```
@@ -108,10 +126,10 @@ need that header; without it every route except `/health` returns `401`.
 The schema at `127.0.0.1:8000/openapi.json` requires the header too:
 `curl -H "X-Meridian-Key: $API_SHARED_SECRET" http://127.0.0.1:8000/openapi.json`.
 Standalone data defaults to `./data/`. To supply `DATA_DIR`,
-`SEC_USER_AGENT`, `STOOQ_API_KEY` or `API_SHARED_SECRET`, use
+`SEC_USER_AGENT`, `STOOQ_API_KEY`, `FRED_API_KEY` or `API_SHARED_SECRET`, use
 `.env.example` as a template and `--env-file .env` (API/live smoke) or
-source `.env` (web). Compose passes the provider settings and shared secret
-to the services and always uses its named volume.
+source `.env` and export the proxy settings (web). Compose passes provider
+settings to the API, shares the proxy secret and uses its named volume.
 
 ## Checks
 
@@ -141,6 +159,10 @@ uv run --env-file .env --project api --locked python scripts/smoke.py --live
 LIVE_MARKET=1 pnpm --dir web test
 # With SEC_USER_AGENT configured on the API:
 LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts
+# Macro probes only: ECB and Treasury, plus FRED when configured.
+uv run --env-file .env --project api --locked python scripts/smoke.py --live-macro
+# With FRED_API_KEY configured on the API:
+LIVE_FRED=1 pnpm --dir web test tests/macro.spec.ts
 ```
 
 The script reports the result of a direct AAPL probe for each provider
@@ -150,7 +172,11 @@ the four example symbols and checks an unknown ticker, all chart ranges
 and indicators. With a contact configured, the script also resolves
 Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
 exercises the histories and formulas for the three example issuers and
-the coverage state for `SAP.DE`. Screenshots go to `web/test-results/`.
+the coverage state for `SAP.DE`. `--live` includes the macro probes.
+`--live-macro` checks the public ECB and Treasury sources directly.
+With a key in `.env`, it also checks FRED and all rows through the proxy.
+`LIVE_FRED` exercises the configured browser view. Screenshots go to
+`web/test-results/`.
 
 ## Architecture in one paragraph
 
@@ -200,3 +226,8 @@ calendar). Full matrix with limits and fallbacks:
 ## License
 
 MIT — see [LICENSE](LICENSE). Data remains subject to each source's terms.
+
+This product uses the FRED® API but is not endorsed or certified by the
+Federal Reserve Bank of St. Louis. By using Meridian with FRED enabled,
+you agree to the [FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html).
+Series owners may restrict redistribution. Use your own key for personal use.

@@ -35,8 +35,9 @@ local for now; a later Vercel frontend will use the same `API_URL` +
   `CF-Connecting-IP` is not trusted by default. Set
   `TRUST_CF_CONNECTING_IP=true` only when the API is exclusively behind
   Cloudflare, such as the wiring B host connector below.
-- Provider budgets are unchanged (Yahoo 350 ms spacing, Stooq 1 s, EDGAR
-  200 ms across both SEC hosts; see `docs/data-sources.md` and
+- Provider budgets are separate (Yahoo 350 ms spacing, Stooq 1 s, EDGAR
+  200 ms across both SEC hosts, FRED 500 ms, ECB and Treasury 1 s each;
+  see `docs/data-sources.md` and
   `api/meridian/providers/limits.py`). The edge limits are there so abuse
   or a leaked key cannot drain those upstream budgets.
 - The API is published on `127.0.0.1:8000` only. Cloudflare Tunnel is the
@@ -55,7 +56,11 @@ local for now; a later Vercel frontend will use the same `API_URL` +
 3. `SEC_USER_AGENT`: `"meridian-terminal <your real contact email>"` for
    EDGAR filings. Optional; missing leaves fundamentals in their designed
    configuration state.
-4. Choose one Cloudflare Tunnel wiring below: a Compose-managed connector
+4. `FRED_API_KEY`: optional [free key](https://fred.stlouisfed.org/docs/api/api_key.html)
+   for the macro dashboard. Set it in the API host's `.env` only and
+   recreate the API container. Without it, `503 not_configured` on macro
+   requests is expected. The shared secret is still required.
+5. Choose one Cloudflare Tunnel wiring below: a Compose-managed connector
    or an existing host connector.
 
 ### Tunnel wiring A — Compose-managed connector

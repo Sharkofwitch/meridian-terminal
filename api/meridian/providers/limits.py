@@ -12,10 +12,16 @@ class Limit:
     """One budget per source, including retries, searches and batch requests."""
 
     def __init__(
-        self, source: str, spacing: float, now: Callable[[], datetime]
+        self,
+        source: str,
+        spacing: float,
+        now: Callable[[], datetime],
+        *,
+        timeout: float = 7,
     ) -> None:
         self.source = source
         self.spacing = spacing
+        self.timeout = timeout
         self.now = now
         self.lock = asyncio.Lock()
         self.slots = asyncio.Semaphore(2)
@@ -26,7 +32,7 @@ class Limit:
 
     async def call[T](self, load: Callable[[], T]) -> T:
         try:
-            async with asyncio.timeout(7):
+            async with asyncio.timeout(self.timeout):
                 for attempt in range(2):
                     try:
                         result = await self._attempt(load)

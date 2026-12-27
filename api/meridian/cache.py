@@ -13,10 +13,13 @@ from .models import (
     Filings,
     History,
     MarketResponse,
+    Observations,
     Quote,
+    ReleaseCalendar,
     SearchResults,
     TickerIndex,
     Timestamp,
+    TreasuryRates,
 )
 from .providers import SourceError
 
@@ -27,7 +30,16 @@ def version(stamp: Timestamp) -> str:
     return stamp.isoformat()
 
 
-class Cache[T: History | Quote | SearchResults | TickerIndex | Filings]:
+class Cache[
+    T: History
+    | Quote
+    | SearchResults
+    | TickerIndex
+    | Filings
+    | Observations
+    | ReleaseCalendar
+    | TreasuryRates
+]:
     def __init__(
         self, path: Path, model: type[MarketResponse[T]], now: Callable[[], datetime]
     ) -> None:

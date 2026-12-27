@@ -38,10 +38,15 @@ time zone, DST-correct via IANA zones, labelled as excluding holidays
 and early closes.
 
 ### F5 Macro dashboard
-Source: FRED + ECB. Criterion: policy rates (Fed/ECB), 2Y/10Y + 10Y–2Y
-spread, CPI YoY, unemployment, payrolls, VIX, EUR/USD — each as value,
-change, 5Y sparkline, next release date; yield-curve chart; missing FRED
-key → designed configuration state, rest of terminal unaffected.
+Source: FRED + ECB + US Treasury. Criterion: `MACRO` shows policy rates
+(Fed/ECB), 2Y/10Y + 10Y–2Y spread, CPI YoY, unemployment, payrolls, GDP,
+VIX and EUR/USD, each with a value, change, 5Y sparkline and next release
+or decision date, plus the dated par yield curve. A missing FRED key
+shows a configuration state and leaves the rest of the terminal usable.
+The dashboard summarises dated values and changes for Fed and ECB rates,
+the spread, CPI, unemployment and VIX, with a link to `MACRO`. A
+missing release date has an explanation; a missing observation or
+maturity leaves a gap. Each reading and the curve can fail independently.
 
 ### F6 News + sentiment
 Source: Yahoo/Google RSS + FinBERT. Criterion: per-ticker and dashboard

@@ -120,10 +120,12 @@ alarm).
 - **Dashboard:** session strip first (Tokyo, Frankfurt/Xetra, London,
   New York as a 24-hour band on the viewer's local day, open sessions
   in sage, the now-marker the view's one red point), then the
-  watchlist, macro strip (rates, curve, CPI, unemployment, VIX),
-  headlines with sentiment, calendar countdowns. The strip states its
-  limit in its header: regular hours, Monday to Friday; holidays and
-  early closes are not modelled, and it never claims otherwise.
+  watchlist, macro strip (Fed and ECB rates, 10Y−2Y spread, CPI,
+  unemployment, VIX), headlines with sentiment, calendar countdowns.
+  The session strip states its limit in its header: regular hours, Monday
+  to Friday; holidays and early closes are not modelled. The macro strip
+  shows dated values and changes. `MACRO` opens the full table with
+  five-year histories, upcoming dates and the Treasury yield curve.
 - **Phone width:** single column, command bar sticky, tables become
   two-line rows; nothing essential requires horizontal scrolling.
 - **Motion:** 150–250 ms ease-out fades/slides on panel state change;
