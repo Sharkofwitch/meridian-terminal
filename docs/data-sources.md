@@ -219,7 +219,10 @@ separately. Dates can change and a decision can precede its effective rate.
   for 15 minutes. The header shows the last successful check; publishers
   and aggregators can introduce additional lag. A second view shares the
   same refresh. A failed refresh retains the last good items with their
-  original check time; a missing source leaves the other usable.
+  original check time; a missing source leaves the other usable. If
+  neither has a saved result and both fail, the reader retries when
+  the first source is due, using one minute for an unspecified delay.
+  Each provider keeps its own cooldown.
 - **Selection:** use the seven days through the most recent successful
   feed check. Keep the newest item for a matching article URL (ignoring
   tracking) or equal title tokens after normalizing case and punctuation.

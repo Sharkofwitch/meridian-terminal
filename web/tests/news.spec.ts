@@ -153,6 +153,28 @@ test("empty, incomplete and failed coverage are distinct; retry recovers", async
   await expect(retry).toHaveCount(0);
 });
 
+test("a long cooldown is readable and the feed retries when it expires", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-03-09T14:00:00Z") });
+  let requests = 0;
+  await page.route(feed, route => {
+    if (++requests > 1) return route.fulfill({ json: news(null) });
+    return route.fulfill({
+      status: 429, json: {
+        source: "Sample RSS A + Sample RSS B", asOf: "2026-03-09T14:00:00Z",
+        error: { code: "too_many_requests", message: "Rate limited.", retryAfter: 93660 },
+      },
+    });
+  });
+  await page.goto("/?cmd=NEWS");
+  const panel = region(page);
+  await expect(panel.getByRole("alert")).toContainText("Try again in 1 d 2 h 1 min.");
+  await page.clock.fastForward(93_600_000);
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(panel.getByRole("article")).toHaveCount(5);
+  expect(requests).toBe(2);
+});
+
 test("a stale source keeps the last good time and newly scored inputs", async ({ page }, info) => {
   await page.clock.install({ time: new Date("2026-03-09T14:00:00Z") });
   const queries: string[] = [];

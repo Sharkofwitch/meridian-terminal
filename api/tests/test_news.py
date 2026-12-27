@@ -217,7 +217,28 @@ def test_empty_partial_and_total_failure_are_distinct(
         assert some["data"]["feeds"][1]["reason"] == "Rate limited."
         a.problem = SourceError("A", "Invalid feed.", 502)
         failed = client.get("/news?symbol=BOTH", headers=KEY)
-        assert failed.status_code == 429 and failed.headers["Retry-After"] == "120"
+        assert failed.status_code == 429 and failed.headers["Retry-After"] == "60"
         assert failed.json()["error"]["code"] == "too_many_requests"
         assert len(b.calls) == 2  # cooldown is shared across ticker queries
         assert client.get("/health").is_success
+
+
+def test_retry_can_restore_one_feed_while_the_other_is_still_limited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    a, b = FixtureFeed("A"), FixtureFeed("B")
+    a.problem = SourceError("A", "Rate limited.", 429, 7 * 86400)
+    b.problem = SourceError("B", "Rate limited.", 429, 60)
+    with TestClient(app) as client:
+        app.state.news = service(tmp_path / "news.sqlite", a, b)
+        failed = client.get("/news", headers=KEY)
+        assert failed.status_code == 429
+        assert failed.headers["Retry-After"] == "60"
+        assert failed.json()["error"]["retryAfter"] == 60
+        b.problem = None
+        a.now = b.now = NOW + timedelta(seconds=60)
+        restored = client.get("/sentiment", headers=KEY).json()["data"]
+        assert [feed["status"] for feed in restored["feeds"]] == ["error", "ok"]
+        assert len(restored["headlines"]) == 2
+        assert len(a.calls) == 1 and len(b.calls) == 2

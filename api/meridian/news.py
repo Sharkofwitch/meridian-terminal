@@ -70,12 +70,12 @@ class News:
                 )
         reason = " ".join(f"{f.source}: {f.reason}" for f in feeds if f.reason)
         if not readings:
-            problem = max(errors, key=lambda e: e.retry_after or 0)
+            # Either feed can restore coverage. Each provider enforces its own cooldown.
             raise SourceError(
                 " + ".join(e.source for e in errors),
                 reason,
-                problem.status,
-                problem.retry_after,
+                429 if any(e.status == 429 for e in errors) else errors[0].status,
+                min(e.retry_after or 60 for e in errors),
             )
 
         # A stale snapshot keeps the window of the last successful feed check.
