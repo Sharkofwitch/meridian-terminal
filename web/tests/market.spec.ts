@@ -101,6 +101,7 @@ test("company lookup, price, chart keyboard and indicator controls", async ({ pa
   await expect(page.getByLabel("Candle details")).toContainText("12.00");
   await page.keyboard.press("5");
   await expect(chart.getByRole("button", { name: "1Y" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.getByRole("button", { name: "1Y" })).toBeFocused();
   await expect(chart.locator("canvas").first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

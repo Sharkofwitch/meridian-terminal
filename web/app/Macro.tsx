@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import type { components } from "../lib/api";
 import { number } from "../lib/format";
 import { failureMessage, type PanelState } from "../lib/panel";

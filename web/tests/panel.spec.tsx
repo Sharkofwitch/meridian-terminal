@@ -17,6 +17,7 @@ test("panel preserves provenance through loading, stale, empty and error states"
 
   await page.setContent(renderToStaticMarkup(<Panel title={title} />));
   await expect(panel).toHaveAttribute("aria-busy", "true");
+  await expect(panel.getByRole("progressbar", { name: "Loading Health" })).toHaveCount(1);
   await page.setContent(
     renderToStaticMarkup(
       <Panel title={title} state={{ ...snapshot, status: "stale", staleSince, reason }}>

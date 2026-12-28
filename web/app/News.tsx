@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import type { components } from "../lib/api";
 import { useMarket, value } from "../lib/useMarket";
 import { commandHref } from "./commands";

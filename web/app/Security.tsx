@@ -1,14 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { components } from "../lib/api";
 import { number, precision } from "../lib/format";
 import type { PanelState } from "../lib/panel";
 import { useMarket, value } from "../lib/useMarket";
-import { commandHref, companyMatch, functions } from "./commands";
+import { commandHref, companyMatch, functions, tickerCommand } from "./commands";
 import { Fundamentals } from "./Fundamentals";
 import { News } from "./News";
 import { Panel } from "./Panel";
@@ -17,7 +17,7 @@ import { WatchToggle } from "./Watchlist";
 type Schema = components["schemas"];
 const PriceChart = dynamic(() => import("./PriceChart"), {
   ssr: false,
-  loading: () => <div aria-label="Loading chart" className="plot skeleton"><i /><i /><i /></div>,
+  loading: () => <div role="progressbar" aria-label="Loading chart" className="plot skeleton"><i /><i /><i /></div>,
 });
 const ranges: Schema["Range"][] = ["1d", "1w", "1m", "6m", "1y", "5y", "max"];
 const indicators = ["SMA 50", "SMA 200", "EMA 20", "RSI 14", "MACD"] as const;
@@ -36,13 +36,14 @@ export function NearMatches({ query, missing }: { query: string; missing?: Panel
   return (
     <div className="security">
       <div className="page-title">
-        <h1>{!search || company ? "Looking up" : "Not found"} · {query}</h1>
+        <h1>{!search || company ? "Looking up" :
+          search.status === "error" && !missing ? "Search unavailable" : "Not found"} · {query}</h1>
         <Link href="/">Back to dashboard</Link>
       </div>
       {missing?.status === "empty" && <Panel title="Quote" state={missing} />}
       <Panel title="Near matches" state={search}>
         {({ results }) => results.length ? results.map((item) => (
-          <Link className="function-row" key={item.symbol} href={commandHref(item.symbol)}>
+          <Link className="function-row" key={item.symbol} href={commandHref(tickerCommand(item.symbol))}>
             <code>{item.symbol}</code>
             <span>{item.name}</span>
             <span>{item.exchange}</span>
@@ -88,7 +89,10 @@ export function Security({ symbol }: { symbol: string }) {
       if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey ||
           event.target instanceof HTMLInputElement || document.querySelector("dialog[open]")) return;
       const period = ranges[Number(event.key) - 1];
-      if (period) setRange(period);
+      if (period) {
+        document.querySelector<HTMLButtonElement>(`.ranges [aria-keyshortcuts="${event.key}"]`)?.focus();
+        setRange(period);
+      }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
