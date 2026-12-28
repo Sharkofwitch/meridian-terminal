@@ -1,4 +1,4 @@
-"""Check both services. Opt into providers with --live, --live-news or --live-macro."""
+"""Check both services. External provider requests require an explicit live flag."""
 
 import argparse
 import json
@@ -16,6 +16,9 @@ parser.add_argument(
     "--live-macro", action="store_true", help="probe only macro sources"
 )
 parser.add_argument("--live-news", action="store_true", help="probe only the RSS feeds")
+parser.add_argument(
+    "--live-screener", action="store_true", help="check the curated US stock snapshot"
+)
 base = os.environ.get("BASE_URL", "http://127.0.0.1:3000")
 args = parser.parse_args()
 
@@ -34,6 +37,8 @@ for path, status, source in (
     ("/api/macro/UNKNOWN", 404, "Meridian API"),
     ("/api/news?topic=unknown", 422, "Meridian API"),
     ("/api/sentiment?symbol=!bad", 422, "Meridian API"),
+    ("/api/screener?wait=invalid", 422, "Meridian API"),
+    ("/api/screener/AAPL", 404, "Meridian web"),
 ):
     try:
         urlopen(base + path, timeout=8)
@@ -46,6 +51,60 @@ for path, status, source in (
         print(f"{path} {exc.code} · {source} · {body['asOf']} · ok")
     else:
         raise AssertionError(f"Unexpected success: {path}")
+
+if args.live or args.live_macro or args.live_screener:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
+
+if args.live or args.live_screener:
+    from meridian.screener import UNIVERSE
+
+    path = "/api/screener?wait=true"
+    with urlopen(base + path, timeout=22) as response:
+        body = json.load(response)
+        rows = body["data"]["rows"]
+        assert tuple(row["symbol"] for row in rows) == UNIVERSE
+        assert not body["stale"] and not body["refreshing"]
+        coverage = {}
+        for part, fields in (
+            (
+                "market",
+                ("price", "changePct", "dividendYield", "fromHigh", "fromLow", "rsi"),
+            ),
+            ("facts", ("marketCap", "pe", "netMargin", "revenueCagr", "netDebtEbitda")),
+        ):
+            for field in fields:
+                coverage[field] = sum(
+                    row[part].get("data", {}).get(field) is not None for row in rows
+                )
+        print(
+            f"{path} {response.status} · {body['source']} · {body['asOf']} · {len(rows)} stocks · {coverage}"
+        )
+        for row in rows:
+            market, facts = row["market"], row["facts"]
+            if "data" in market:
+                quote = market["data"]
+                assert quote["symbol"] == row["symbol"] and quote["currency"] == "USD"
+                assert (
+                    market["source"] == quote["source"]
+                    and market["asOf"] == quote["asOf"]
+                )
+                assert quote["delay"] and quote["price"] > 0
+                if quote["fromHigh"] is not None:
+                    assert quote["fromHigh"] <= 0
+                if quote["fromLow"] is not None:
+                    assert quote["fromLow"] >= 0
+                if quote["rsi"] is not None:
+                    assert 0 <= quote["rsi"] <= 100
+                if quote["dividendYield"] is not None:
+                    assert quote["dividendYield"] >= 0
+            else:
+                assert market["error"]["message"]
+            if "data" in facts:
+                assert facts["source"] and facts["asOf"] >= facts["data"]["fiscalEnd"]
+                if facts["data"]["marketCap"] is not None:
+                    assert facts["data"]["marketCap"] > 0
+            else:
+                assert facts["error"]["message"]
 
 if args.live or args.live_news:
     for query in ("topic=market", "symbol=NVDA"):
@@ -81,7 +140,6 @@ if args.live or args.live_news:
             )
 
 if args.live or args.live_macro:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
     from meridian.macro import SERIES
     from meridian.providers import SourceError
     from meridian.providers.macro import TENORS, MacroSources

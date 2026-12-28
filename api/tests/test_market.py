@@ -14,6 +14,7 @@ from meridian.models import (
     MarketResponse,
     Quote,
     Range,
+    ScreenQuote,
     SearchResults,
     Security,
     Window,
@@ -50,6 +51,9 @@ class FixtureSource:
             change=2,
             changePct=20,
         )
+
+    def screen(self, symbol: str) -> ScreenQuote:
+        raise AssertionError("Ordinary market lookups must not start a screen.")
 
     def prices(self, symbol: str, window: Window) -> History:
         self.calls.append((symbol, window))

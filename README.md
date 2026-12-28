@@ -87,7 +87,7 @@ The homelab API deployment behind Cloudflare Tunnel is documented in
 and Enter. A function takes precedence over a ticker: `DASH` opens the
 dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
 Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
-`m`, `n` or `h` for dashboard, watchlist, macro, headlines or help.
+`s`, `m`, `n` or `h` for dashboard, watchlist, screener, macro, headlines or help.
 Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
 The **session strip** shows regular Monday–Friday hours (Tokyo
@@ -117,6 +117,20 @@ edit detected during import leaves the saved list intact. If storage is
 blocked, allow site storage and choose **Retry**. A damaged list stays
 untouched. **Clear** asks for confirmation; clearing site data also removes
 the list. Keep an export for recovery.
+
+Open the **screener** with `SCREEN` or `g s`. The fixed sample covers
+ten US stocks. Select a metric, enter a minimum, a maximum or both and
+choose **Apply**. For example, filter for a price up to 200 USD and a
+dividend yield of at least 1%. Each additional range narrows the result.
+Select an applied range to remove it, or use **Clear filters**. Choose
+a column heading to sort, then choose it again to reverse. On a phone,
+use **Sort by**, the direction arrow and **All metrics**. Select a ticker
+to open its security page.
+
+Prices are delayed and cached for 15 minutes. Set `SEC_USER_AGENT` for
+annual figures, cached for 24 hours. The market columns work without it.
+**Universe and calculations** explains the sample and missing values.
+See [sources and limits](docs/data-sources.md#screener-coverage-and-calculations).
 
 Open **Macro** with `g m`, `MACRO`, or **Open macro** on the dashboard.
 The full table shows policy rates, the US yield spread, inflation, labour
@@ -218,6 +232,8 @@ uv run --env-file .env --project api --locked python scripts/smoke.py --live
 LIVE_MARKET=1 pnpm --dir web test tests/market.spec.ts --project=desktop --grep 'live '
 # With SEC_USER_AGENT configured on the API:
 LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts --project=desktop --grep 'live '
+uv run --env-file .env --project api --locked python scripts/smoke.py --live-screener
+LIVE_SCREENER=1 pnpm --dir web test tests/screener.spec.ts --project=desktop --grep 'live '
 # Macro probes only: ECB and Treasury, plus FRED when configured.
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-macro
 # With FRED_API_KEY configured on the API:
@@ -234,7 +250,9 @@ the four example symbols and checks an unknown ticker, all chart ranges
 and indicators. With a contact configured, the script also resolves
 Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
 exercises the histories and formulas for the three example issuers and
-the coverage state for `SAP.DE`. `--live` includes the macro probes.
+the coverage state for `SAP.DE`. `--live` includes the screener and macro
+probes. `--live-screener` reports coverage per metric without printing
+prices. `LIVE_SCREENER` checks the same universe and applies a P/E filter.
 `--live-macro` checks the public ECB and Treasury sources directly.
 With a key in `.env`, it also checks FRED and all rows through the proxy.
 `LIVE_FRED` exercises the configured browser view. `--live` also includes

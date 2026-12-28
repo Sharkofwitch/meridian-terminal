@@ -29,6 +29,7 @@ def test_fundamentals_contract_and_local_coverage(
             assert "EDGAR coverage" in result.json()["error"]["message"]
         result = client.get("/fundamentals/aapl", headers=KEY)
         assert result.status_code == 503
+        assert result.json()["error"]["code"] == "not_configured"
         assert "SEC_USER_AGENT" in result.json()["error"]["message"]
         assert result.json()["source"] == "SEC EDGAR" and result.json()["asOf"]
         assert client.get("/health").is_success

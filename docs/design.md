@@ -131,6 +131,10 @@ them cannot obscure their controls when the browser skips the blur.
   shows dated values and changes. `MACRO` opens the full table with
   five-year histories, upcoming dates and the Treasury yield curve. The red
   now-marker sits below the hour labels so it clears the numerals at noon.
+- **Screener:** a full-width table with sortable column headers. Keep
+  price and filing dates beside each issuer. On narrow screens show
+  the price and the selected sort or filter metric, with a separate
+  sort control and **All metrics** to expand the rows.
 - **Phone width:** single column, command bar sticky, tables become
   two-line rows; nothing essential requires horizontal scrolling.
 - **Motion:** 150–250 ms ease-out fades/slides on panel state change;
@@ -144,7 +148,7 @@ them cannot obscure their controls when the browser skips the blur.
 | `/` or `Ctrl+K` (`⌘ K` on Mac) | focus command bar |
 | `↑` / `↓`, Enter | select a suggestion and open it |
 | `AAPL` / `$DASH` / `NEWS NVDA` | security / ticker sharing a function code / ticker headlines |
-| `g d` / `g w` / `g m` / `g n` / `g h` | `DASH` / `WATCH` / `MACRO` / `NEWS` / `HELP` |
+| `g d` / `g w` / `g s` / `g m` / `g n` / `g h` | `DASH` / `WATCH` / `SCREEN` / `MACRO` / `NEWS` / `HELP` |
 | `1`–`7` on a security page | 1D, 1W, 1M, 6M, 1Y, 5Y, MAX |
 | `←` / `→`, Home / End on the plot | adjacent candles, first / latest candle |
 | Tab / Shift+Tab, Space | move through controls and formulas, activate a button |

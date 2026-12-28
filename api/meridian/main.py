@@ -32,6 +32,7 @@ from .models import (
     NewsTopic,
     Quote,
     Range,
+    ScreenerSnapshot,
     SearchResults,
     Symbol,
 )
@@ -43,6 +44,7 @@ from .providers.macro import MacroSources
 from .providers.news import GoogleRSS, YahooRSS
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
+from .screener import screener
 from .security import (
     COARSE_RATE_LIMIT,
     EdgeLimiter,
@@ -263,6 +265,13 @@ async def fundamentals(
 ) -> MarketResponse[CompanyFacts]:
     service: Fundamentals = request.app.state.fundamentals
     return await service.get(normalize(symbol), wait)
+
+
+@routes.get("/screener")
+async def screen(
+    request: Request, service: Service, wait: bool = False
+) -> MarketResponse[ScreenerSnapshot]:
+    return await screener(service, request.app.state.fundamentals, wait)
 
 
 def macro(request: Request) -> Macro:

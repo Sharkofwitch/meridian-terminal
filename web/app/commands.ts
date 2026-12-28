@@ -6,6 +6,7 @@ export { symbolPattern };
 export const functions = [
   { code: "DASH", label: "Dashboard", key: "d" },
   { code: "WATCH", label: "Watchlist", key: "w" },
+  { code: "SCREEN", label: "Screener", key: "s" },
   { code: "MACRO", label: "Macro", key: "m" },
   { code: "NEWS", label: "Headlines", key: "n" },
   { code: "HELP", label: "Help", key: "h" },

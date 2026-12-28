@@ -186,6 +186,35 @@ class CompanyFacts(Filings):
     valuationNote: str | None = None
 
 
+class ScreenQuote(Quote):
+    dividendYield: FiniteFloat | None = Field(ge=0)
+    fromHigh: FiniteFloat | None = Field(le=0)
+    fromLow: FiniteFloat | None = Field(ge=0)
+    rsi: FiniteFloat | None = Field(ge=0, le=100)
+    splitsFrom: date | None
+    lastSplit: date | None
+
+
+class ScreenFacts(BaseModel):
+    fiscalEnd: date
+    marketCap: Price | None
+    pe: Price | None
+    netMargin: FiniteFloat | None
+    revenueCagr: FiniteFloat | None
+    netDebtEbitda: FiniteFloat | None
+    valuationNote: str | None = None
+
+
+class ScreenRow(BaseModel):
+    symbol: Symbol
+    market: MarketResponse[ScreenQuote] | Failure
+    facts: MarketResponse[ScreenFacts] | Failure
+
+
+class ScreenerSnapshot(BaseModel):
+    rows: list[ScreenRow]
+
+
 class MacroPoint(BaseModel):
     t: date
     v: FiniteFloat | None

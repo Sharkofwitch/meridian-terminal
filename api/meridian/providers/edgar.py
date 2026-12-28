@@ -290,6 +290,7 @@ class Edgar:
             raise SourceError(
                 SOURCE,
                 "Set SEC_USER_AGENT in .env to an app name and contact email, then restart the API.",
+                code="not_configured",
             )
         request = Request(url, headers={"User-Agent": agent, "Accept-Encoding": "gzip"})
         try:

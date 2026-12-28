@@ -77,7 +77,7 @@ class Cache[
     async def get(
         self,
         key: str,
-        ttl: int,
+        expiry: int | datetime,
         load: Callable[[], Awaitable[T]],
         wait: bool,
     ) -> MarketResponse[T]:
@@ -98,7 +98,7 @@ class Cache[
                     return saved
                 del self.failures[key]
             if key not in self.jobs:
-                self.jobs[key] = asyncio.create_task(self.refresh(key, ttl, load))
+                self.jobs[key] = asyncio.create_task(self.refresh(key, expiry, load))
             job = self.jobs[key]
         if saved and not wait:
             saved.refreshing = True
@@ -113,7 +113,7 @@ class Cache[
             return saved
 
     async def refresh(
-        self, key: str, ttl: int, load: Callable[[], Awaitable[T]]
+        self, key: str, expiry: int | datetime, load: Callable[[], Awaitable[T]]
     ) -> MarketResponse[T]:
         try:
             data = await load()
@@ -122,7 +122,9 @@ class Cache[
                 source=data.source,
                 asOf=data.asOf,
                 stale=False,
-                expiresAt=self.now() + timedelta(seconds=ttl),
+                expiresAt=expiry
+                if isinstance(expiry, datetime)
+                else self.now() + timedelta(seconds=expiry),
             )
             if not await asyncio.to_thread(self.write, key, result):
                 raise SourceError(data.source, "The source returned older data.", 502)

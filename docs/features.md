@@ -77,10 +77,17 @@ clears the session labels.
 ## Stage 2 — depth
 
 ### F8 Screener
-Source: cached fundamentals + quotes over a defined universe (e.g. S&P 500
-constituents list in-repo). Criterion: filter by market cap, P/E, margin,
-growth, leverage, dividend yield; sort; results link to security pages;
-universe and data age stated on screen. No "top picks" language.
+Source: delayed Yahoo daily prices and distributions, SEC EDGAR annual
+filings. `SCREEN` or `g s` opens the [fixed US sample](data-sources.md#screener-coverage-and-calculations).
+Criterion: filter and sort by price, day change, estimated market cap,
+P/E, dividend yield, distance from each 52-week extreme, RSI 14, net
+margin, five-year revenue CAGR and net debt/EBITDA. Ranges intersect,
+include both bounds and use unrounded values. Missing values sort last in
+either direction and fail a range on that metric. Ticker breaks ties.
+Filtering and sorting require no network requests. Clear one or all
+ranges, open a ticker, and reach all columns on a phone. Show the
+universe, delay, source, price date and filing basis, including stale or
+failed inputs even if filters hide the affected rows. No recommendations.
 
 ### F9 Earnings & calendar
 Source: yfinance earnings dates, FRED release calendar, curated Fed/ECB

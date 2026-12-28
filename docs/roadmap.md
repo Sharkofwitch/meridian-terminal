@@ -67,7 +67,13 @@ defect list from exercised paths is empty or explicitly accepted.
 — MVP complete. Jakob reviews, merges slice by slice, then stage 2. —
 
 ## Stage 2 slices (order by Jakob's pull, one PR each)
-7. Screener (F8) over in-repo universe, cached fundamentals.
+7. Screener (F8). `SCREEN` opens a curated list of ten US stocks with
+   delayed market readings and cached annual filings.
+   **Done when:** all eleven metrics in [F8](features.md#f8-screener)
+   filter and sort locally; results open securities; source, delay,
+   observation and filing dates stay visible. Exercise empty results,
+   partial coverage, expiry, outage and recovery, including keyboard
+   navigation and a 320 px viewport. Check coverage on the live sources.
 8. Earnings & calendar (F9).
 9. Portfolio view, display only (F10).
 10. Filings reader + insider table (F11).

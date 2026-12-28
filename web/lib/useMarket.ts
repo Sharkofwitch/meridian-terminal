@@ -9,6 +9,7 @@ type Responses = {
   quote: Schema["MarketResponse_Quote_"];
   bars: Schema["MarketResponse_History_"];
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
+  screener: Schema["MarketResponse_ScreenerSnapshot_"];
   macro: Schema["MarketResponse_MacroDashboard_"];
   news: Schema["MarketResponse_NewsSnapshot_"];
   search: Schema["MarketResponse_SearchResults_"];
@@ -18,7 +19,7 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
   type State = PanelState<Responses[K]["data"]>;
   const [result, setResult] = useState<{ path: string; state: State }>();
   const [attempt, setAttempt] = useState(0);
-  const path = input && `/api/${kind}${input}`;
+  const path = input === null ? null : `/api/${kind}${input}`;
 
   useEffect(() => {
     if (!path) return;
@@ -71,8 +72,8 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if ("error" in body) return fail(body);
         if (!response.ok || !body.data) throw new Error();
         const { data, source, asOf, expiresAt, stale, refreshing, reason } = body;
-        // Macro readings carry independent stale times and reasons in their rows.
-        if (stale && kind !== "macro") {
+        // Multi-source tables date stale readings in their own rows.
+        if (stale && kind !== "macro" && kind !== "screener") {
           show({ status: "stale", data, source, asOf, staleSince: expiresAt,
             reason: reason ?? "Refresh unavailable.", retry: refreshing ? undefined : retry });
         } else {
@@ -81,7 +82,7 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if (refreshing && !wait) return void read(true);
         // A stale RSS timestamp can predate a new batch of local scores.
         const scoring = "tone" in data && data.tone.status === "pending";
-        due = stale ? Date.now() + (scoring ? 3000 : 60000) : Date.parse(expiresAt);
+        due = stale && kind !== "screener" ? Date.now() + (scoring ? 3000 : 60000) : Date.parse(expiresAt);
         timer = setTimeout(onVisible, Math.max(1000, due - Date.now() + 100));
       } catch {
         if (!controller.signal.aborted) fail({
