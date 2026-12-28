@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Earnings */
+        get: operations["earnings_earnings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bars": {
         parameters: {
             query?: never;
@@ -115,6 +132,23 @@ export interface paths {
         };
         /** Screen */
         get: operations["screen_screener_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Events */
+        get: operations["events_calendar_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -224,6 +258,13 @@ export interface components {
             /** V */
             v: number | null;
         };
+        /** CalendarSnapshot */
+        CalendarSnapshot: {
+            /** Universe */
+            universe: string[];
+            /** Schedules */
+            schedules: components["schemas"]["ReleaseSchedule"][];
+        };
         /** CompanyFacts */
         CompanyFacts: {
             /** Cik */
@@ -253,9 +294,44 @@ export interface components {
             /** Valuationnote */
             valuationNote?: string | null;
         };
+        /** Earnings */
+        Earnings: {
+            /** Symbol */
+            symbol: string;
+            /** Events */
+            events: components["schemas"]["EarningsDate"][];
+            previous: components["schemas"]["EpsSurprise"] | null;
+            /** Source */
+            source: string;
+            /**
+             * Asof
+             * Format: date-time
+             */
+            asOf: string;
+        };
+        /** EarningsDate */
+        EarningsDate: {
+            at: components["schemas"]["Timestamp"];
+            /** Zone */
+            zone: string;
+            /** Session */
+            session: ("BMO" | "AMC") | null;
+            /** Estimated */
+            estimated: boolean | null;
+        };
         /** Envelope[Health] */
         Envelope_Health_: {
             data: components["schemas"]["Health"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+        };
+        /** Envelope[list[Union[MarketResponse[Earnings], Failure]]] */
+        Envelope_list_Union_MarketResponse_Earnings___Failure___: {
+            /** Data */
+            data: (components["schemas"]["MarketResponse_Earnings_"] | components["schemas"]["Failure"])[];
             asOf: components["schemas"]["Timestamp"];
             /** Source */
             source: string;
@@ -281,6 +357,16 @@ export interface components {
             source: string;
             /** Stale */
             stale: boolean;
+        };
+        /** EpsSurprise */
+        EpsSurprise: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Surprisepct */
+            surprisePct: number;
         };
         /** Failure */
         Failure: {
@@ -459,9 +545,51 @@ export interface components {
         };
         /** @enum {string} */
         MacroUnit: "%" | "pp" | "k jobs" | "bn USD" | "pts" | "USD";
+        /** MarketResponse[CalendarSnapshot] */
+        MarketResponse_CalendarSnapshot_: {
+            data: components["schemas"]["CalendarSnapshot"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** MarketResponse[CompanyFacts] */
         MarketResponse_CompanyFacts_: {
             data: components["schemas"]["CompanyFacts"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MarketResponse[Earnings] */
+        MarketResponse_Earnings_: {
+            data: components["schemas"]["Earnings"];
             asOf: components["schemas"]["Timestamp"];
             /** Source */
             source: string;
@@ -758,6 +886,25 @@ export interface components {
         };
         /** @enum {string} */
         RatioUnit: "×" | "%" | "USD";
+        /** ReleaseSchedule */
+        ReleaseSchedule: {
+            /** Title */
+            title: string;
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "America/New_York" | "Europe/Berlin";
+            /** Dates */
+            dates: components["schemas"]["Timestamp"][];
+            /** Source */
+            source: string;
+            asOf: components["schemas"]["Timestamp"];
+            /** Stalesince */
+            staleSince?: string | null;
+            /** Note */
+            note?: string | null;
+        };
         /** ScreenFacts */
         ScreenFacts: {
             /**
@@ -1121,6 +1268,83 @@ export interface operations {
             };
         };
     };
+    earnings_earnings_get: {
+        parameters: {
+            query: {
+                symbols: string;
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_Union_MarketResponse_Earnings___Failure___"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     bars_batch_bars_get: {
         parameters: {
             query: {
@@ -1375,6 +1599,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketResponse_ScreenerSnapshot_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    events_calendar_get: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_CalendarSnapshot_"];
                 };
             };
             /** @description Not Found */

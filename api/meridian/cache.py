@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .models import (
+    Earnings,
     Filings,
     History,
     MarketResponse,
@@ -34,6 +35,7 @@ def version(stamp: Timestamp) -> str:
 class Cache[
     T: History
     | Quote
+    | Earnings
     | SearchResults
     | TickerIndex
     | Filings

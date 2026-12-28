@@ -22,7 +22,15 @@ def assert_error(response: Response, status: int, code: str, message: str) -> No
 
 @pytest.mark.parametrize(
     "path",
-    ["/openapi.json", "/quote/AAPL", "/quotes?symbols=AAPL", "/screener", "/absent"],
+    [
+        "/openapi.json",
+        "/quote/AAPL",
+        "/quotes?symbols=AAPL",
+        "/screener",
+        "/calendar",
+        "/earnings?symbols=AAPL",
+        "/absent",
+    ],
 )
 @pytest.mark.parametrize(
     "headers",

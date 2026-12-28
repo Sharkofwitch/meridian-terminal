@@ -215,6 +215,41 @@ class ScreenerSnapshot(BaseModel):
     rows: list[ScreenRow]
 
 
+class EarningsDate(BaseModel):
+    at: Timestamp
+    zone: str = Field(min_length=1, max_length=32)
+    session: Literal["BMO", "AMC"] | None
+    estimated: bool | None
+
+
+class EpsSurprise(BaseModel):
+    day: date
+    surprisePct: FiniteFloat
+
+
+class Earnings(BaseModel):
+    symbol: Symbol
+    events: list[EarningsDate]
+    previous: EpsSurprise | None
+    source: str
+    asOf: AwareDatetime
+
+
+class ReleaseSchedule(BaseModel):
+    title: str
+    zone: Literal["America/New_York", "Europe/Berlin"]
+    dates: list[Timestamp]
+    source: str
+    asOf: Timestamp
+    staleSince: AwareDatetime | None = None
+    note: str | None = None
+
+
+class CalendarSnapshot(BaseModel):
+    universe: list[Symbol]
+    schedules: list[ReleaseSchedule]
+
+
 class MacroPoint(BaseModel):
     t: date
     v: FiniteFloat | None

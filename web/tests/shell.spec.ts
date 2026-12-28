@@ -125,12 +125,12 @@ test("HELP covers the working commands and the shortcut sheet starts at the top"
   await expect(page.getByText(/API reachable/)).toBeVisible();
   await expect(page).toHaveTitle("Help · Meridian");
   const directory = page.getByRole("navigation", { name: "Functions" });
-  for (const command of ["DASH", "WATCH", "SCREEN", "MACRO", "NEWS", "NEWS NVDA", "HELP", "AAPL", "$DASH"]) {
+  for (const command of ["DASH", "WATCH", "SCREEN", "CAL", "MACRO", "NEWS", "NEWS NVDA", "HELP", "AAPL", "$DASH"]) {
     await expect(directory.getByText(command, { exact: true })).toBeVisible();
   }
-  await expect(directory).not.toContainText("Earnings");
+  await expect(directory).toContainText("Calendar");
   const keys = page.getByRole("region", { name: "Keyboard shortcuts" });
-  for (const key of ["Ctrl+K", "⌘", "1D", "MAX", "Home", "End", "Tab", "Esc", "g h", "g n", "g s"]) {
+  for (const key of ["Ctrl+K", "⌘", "1D", "MAX", "Home", "End", "Tab", "Esc", "g h", "g n", "g s", "g c"]) {
     await expect(keys).toContainText(key);
   }
   const keyList = await keys.locator("dl").innerText();

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .cache import Cache, version
 from .models import (
+    Earnings,
     History,
     MarketResponse,
     Quote,
@@ -56,6 +57,7 @@ class Market:
         self.backup_limit = Limit(fallback.name, 1, now)
         self.quotes = Cache(path, MarketResponse[Quote], now)
         self.screens = Cache(path, MarketResponse[ScreenQuote], now)
+        self.earnings_dates = Cache(path, MarketResponse[Earnings], now)
         self.history = Cache(path, MarketResponse[History], now)
         self.searches = Cache(path, MarketResponse[SearchResults], now)
 
@@ -110,6 +112,16 @@ class Market:
             wait,
             request,
             lambda daily: Quote.from_closes(daily, [bar.c for bar in daily.bars[-2:]]),
+        )
+
+    async def earnings(self, symbol: str, wait: bool) -> MarketResponse[Earnings]:
+        return await self.earnings_dates.get(
+            f"{self.primary.name}:earnings:{symbol}",
+            6 * 3600,
+            lambda: self.main_limit.call(
+                lambda: self.primary.earnings(symbol, self.earnings_dates.now())
+            ),
+            wait,
         )
 
     def screen_batch_expiry(self, symbols: Sequence[str]) -> datetime:

@@ -15,11 +15,14 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
+from .calendar import calendar
 from .fundamentals import Fundamentals
 from .macro import SERIES, Macro
 from .market import Market
 from .models import (
+    CalendarSnapshot,
     CompanyFacts,
+    Earnings,
     Envelope,
     Failure,
     Health,
@@ -205,7 +208,7 @@ async def quote(
     return await service.quote(normalize(symbol), wait)
 
 
-async def batch[T: Quote | History](
+async def batch[T: Quote | History | Earnings](
     symbols: str, fetch: Callable[[str], Awaitable[MarketResponse[T]]]
 ) -> Envelope[list[MarketResponse[T] | Failure]]:
     """One reading per symbol, in request order; a failure is an entry,
@@ -234,6 +237,13 @@ async def quotes(
     service: Service, symbols: str, wait: bool = False
 ) -> Envelope[list[MarketResponse[Quote] | Failure]]:
     return await batch(symbols, lambda symbol: service.quote(symbol, wait))
+
+
+@routes.get("/earnings")
+async def earnings(
+    service: Service, symbols: str, wait: bool = False
+) -> Envelope[list[MarketResponse[Earnings] | Failure]]:
+    return await batch(symbols, lambda symbol: service.earnings(symbol, wait))
 
 
 @routes.get("/bars")
@@ -272,6 +282,13 @@ async def screen(
     request: Request, service: Service, wait: bool = False
 ) -> MarketResponse[ScreenerSnapshot]:
     return await screener(service, request.app.state.fundamentals, wait)
+
+
+@routes.get("/calendar")
+async def events(
+    request: Request, wait: bool = False
+) -> MarketResponse[CalendarSnapshot]:
+    return await calendar(request.app.state.macro, wait)
 
 
 def macro(request: Request) -> Macro:

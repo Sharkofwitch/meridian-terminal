@@ -8,9 +8,11 @@ type Schema = components["schemas"];
 export type RowData = {
   quote?: PanelState<Schema["Quote"]>;
   history?: PanelState<Schema["History"]>;
+  earnings?: PanelState<Schema["Earnings"]>;
 };
 
-type Reading = Schema["MarketResponse_Quote_"] | Schema["MarketResponse_History_"];
+const modes = { market: ["quote", "history"], calendar: ["earnings"] } as const;
+type Reading = Schema["MarketResponse_Quote_"] | Schema["MarketResponse_History_"] | Schema["MarketResponse_Earnings_"];
 type Item = Reading | Schema["Failure"];
 
 /** The API batches at most ten symbols per request. */
@@ -23,9 +25,9 @@ const QUOTE_POLL_MS = 60_000;
 const BARS_POLL_MS = 15 * 60_000;
 const RETRY_MS = 60_000;
 
-function chunks(symbols: string[]): string[][] {
+function chunks(symbols: string[], size: number): string[][] {
   const out: string[][] = [];
-  for (let i = 0; i < symbols.length; i += CHUNK) out.push(symbols.slice(i, i + CHUNK));
+  for (let i = 0; i < symbols.length; i += size) out.push(symbols.slice(i, i + size));
   return out;
 }
 
@@ -61,9 +63,23 @@ function readingState(reading: Reading, retry: () => void): PanelState<Reading["
     : { status: "ok", data, source, asOf };
 }
 
+function nextRead(kind: keyof RowData, item: Item) {
+  const now = Date.now();
+  const interval = kind === "history" ? BARS_POLL_MS : QUOTE_POLL_MS;
+  if ("error" in item) {
+    const delay = item.error.code === "not_found" ? interval : RETRY_MS;
+    return now + Math.max(delay, (item.error.retryAfter ?? 0) * 1000);
+  }
+  if (item.stale) return now + RETRY_MS;
+  if (kind !== "earnings") return now + interval;
+  const expiry = Date.parse(item.expiresAt);
+  return expiry > now ? expiry : now + RETRY_MS;
+}
+
 async function readBatch(kind: keyof RowData, symbols: string[], wait: boolean): Promise<Item[]> {
   const query = symbols.map(encodeURIComponent).join(",");
-  const path = kind === "quote" ? `/api/quotes?symbols=${query}` : `/api/bars?symbols=${query}&range=1m`;
+  const path = kind === "history" ? `/api/bars?symbols=${query}&range=1m`
+    : `/api/${kind === "quote" ? "quotes" : "earnings"}?symbols=${query}`;
   let message: string;
   try {
     const response = await fetch(wait ? `${path}&wait=true` : path, {
@@ -92,29 +108,36 @@ async function readBatch(kind: keyof RowData, symbols: string[], wait: boolean):
  * Batch due readings by kind. One follow-up joins an existing refresh;
  * a failed refresh then waits at least a minute, including for daily bars.
  */
-export function useWatchlistData(symbols: string[]) {
+export function useWatchlistData(symbols: string[], mode: keyof typeof modes = "market") {
+  const kinds = modes[mode];
   const [rows, setRows] = useState<Record<string, RowData>>({});
   const symbolsRef = useRef<string[]>([]);
   const due = useRef(new Map<string, number>());
+  const earningsQueue = useRef(Promise.resolve());
   // A re-added symbol belongs to a new batch, even if its old one is still pending.
   const inFlight = useRef(new Map<string, string[]>());
 
   const fetchKind = useCallback(
     async function fetchKind(kind: keyof RowData, wanted: string[], wait = false): Promise<void> {
       const fresh = wanted.filter(symbol => !inFlight.current.has(`${kind}:${symbol}`));
-      await Promise.all(chunks(fresh).map(async chunk => {
-        chunk.forEach(symbol => inFlight.current.set(`${kind}:${symbol}`, chunk));
+      const batches = chunks(fresh, kind === "earnings" ? 5 : CHUNK);
+      for (const batch of batches) {
+        batch.forEach(symbol => inFlight.current.set(`${kind}:${symbol}`, batch));
+      }
+      async function load(batch: string[]) {
+        const chunk = batch.filter(symbol => inFlight.current.get(`${kind}:${symbol}`) === batch);
+        if (!chunk.length) return;
+        if (kind === "earnings" && !wait && document.hidden) {
+          chunk.forEach(symbol => inFlight.current.delete(`${kind}:${symbol}`));
+          return;
+        }
         const items = await readBatch(kind, chunk, wait);
         const current = chunk.flatMap((symbol, index) => {
           const key = `${kind}:${symbol}`;
-          if (inFlight.current.get(key) !== chunk) return [];
+          if (inFlight.current.get(key) !== batch) return [];
           inFlight.current.delete(key);
           const item = items[index];
-          const interval = kind === "quote" ? QUOTE_POLL_MS : BARS_POLL_MS;
-          const delay = "error" in item
-            ? Math.max(item.error.code === "not_found" ? interval : RETRY_MS, (item.error.retryAfter ?? 0) * 1000)
-            : item.stale ? RETRY_MS : interval;
-          due.current.set(key, Date.now() + delay);
+          due.current.set(key, nextRead(kind, item));
           return [{ symbol, item }];
         });
         if (!current.length) return;
@@ -134,7 +157,16 @@ export function useWatchlistData(symbols: string[]) {
             !("error" in item) && item.stale && item.refreshing ? [symbol] : []);
           if (pending.length) await fetchKind(kind, pending, true);
         }
-      }));
+      }
+      // Share the queue with edits and retries. A wait joins the active batch.
+      if (kind === "earnings" && !wait) {
+        for (const batch of batches) {
+          earningsQueue.current = earningsQueue.current.then(() => load(batch));
+        }
+        await earningsQueue.current;
+      } else {
+        await Promise.all(batches.map(load));
+      }
     },
     [],
   );
@@ -151,7 +183,8 @@ export function useWatchlistData(symbols: string[]) {
       // Drop the readings with the symbols: a re-added symbol reads
       // afresh instead of resurrecting its old reading as current.
       for (const symbol of removed) {
-        for (const key of [`quote:${symbol}`, `history:${symbol}`]) {
+        for (const kind of kinds) {
+          const key = `${kind}:${symbol}`;
           due.current.delete(key);
           inFlight.current.delete(key);
         }
@@ -163,20 +196,18 @@ export function useWatchlistData(symbols: string[]) {
         return next;
       });
     }
-    if (added.length) {
-      void fetchKind("quote", added);
-      void fetchKind("history", added);
-    }
-  }, [symbolKey, fetchKind]);
+    if (added.length) for (const kind of kinds) void fetchKind(kind, added);
+  }, [symbolKey, fetchKind, kinds]);
 
   // Adding a ticker must not restart the clock for existing rows.
   useEffect(() => {
+    const pending = inFlight.current;
     const poll = () => {
       if (document.hidden) return;
       const current = symbolsRef.current;
       if (!current.length) return;
       const now = Date.now();
-      for (const kind of ["quote", "history"] as const) {
+      for (const kind of kinds) {
         const wanted = current.filter(symbol => (due.current.get(`${kind}:${symbol}`) ?? 0) <= now);
         if (wanted.length) void fetchKind(kind, wanted);
       }
@@ -186,8 +217,10 @@ export function useWatchlistData(symbols: string[]) {
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
+      pending.clear();
+      symbolsRef.current = [];
     };
-  }, [fetchKind]);
+  }, [fetchKind, kinds]);
 
   return useMemo(
     () => Object.fromEntries(Object.entries(rows).filter(([symbol]) => symbols.includes(symbol))),

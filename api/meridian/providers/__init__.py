@@ -4,6 +4,7 @@ from http import HTTPStatus
 from typing import Protocol
 
 from ..models import (
+    Earnings,
     Failure,
     Filings,
     History,
@@ -30,6 +31,7 @@ class QuoteProvider(Protocol):
 class Primary(QuoteProvider, Protocol):
     def quote(self, symbol: str) -> Quote: ...
     def screen(self, symbol: str) -> ScreenQuote: ...
+    def earnings(self, symbol: str, now: datetime) -> Earnings: ...
     def search(self, query: str) -> SearchResults: ...
 
 
