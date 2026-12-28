@@ -15,6 +15,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: README quickstart from a clean checkout
+        run: |
+          sh scripts/init-env.sh
+          docker compose up --build --wait
+          docker compose ps
+          test "$(stat -c %a .env)" = 600
+          grep -Eq '^API_SHARED_SECRET=[0-9a-f]{64}$' .env
+          if sh scripts/init-env.sh; then exit 1; fi
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
@@ -38,11 +46,8 @@ jobs:
           git diff --exit-code lib/api.d.ts
           pnpm lint
           pnpm typecheck
-      - name: Clean Compose build and smoke
+      - name: Compose smoke and direct API authentication
         run: |
-          printf 'API_SHARED_SECRET=%s\n' "$(openssl rand -hex 32)" > .env
-          docker compose up --build --wait
-          docker compose ps
           uv run --project api --locked python scripts/smoke.py
           health=$(curl -sS -o /tmp/health.json -w '%{http_code}' http://127.0.0.1:8000/health)
           missing=$(curl -sS -o /tmp/missing.json -w '%{http_code}' http://127.0.0.1:8000/openapi.json)

@@ -10,7 +10,9 @@ Each feature names its data source and a checkable acceptance criterion.
 Source: local + `/search`. Criterion: typing a ticker, company name, or
 function code (`MACRO`, `NEWS NVDA`, `HELP`) routes correctly with
 autocomplete; keyboard-only path from launch to any panel; unknown input
-yields a designed "not found" with near matches.
+yields a designed "not found" with near matches. Use `$DASH` to open the
+listing and `DASH` for the dashboard. `NEWS DASH` takes the raw ticker.
+An unavailable search has a distinct message and allows a direct ticker.
 
 ### F2 Security page: quote + chart
 Source: yfinance (Stooq fallback). Criterion: price, change, delay label,
@@ -32,6 +34,9 @@ per row, stale rows visibly muted; export/import JSON. Built in slice 3:
 the list lives in browser local storage (max 50 symbols), sparklines are
 one-month daily closes with source + as-of per row, export is a versioned
 JSON file and import validates the whole file before replacing the list.
+Files over 64 KiB, invalid entries and conflicts with a more recent edit
+leave the saved copy intact. Blocked or corrupt storage disables edits
+and offers Retry. Quote and history failures retain their own timestamps.
 The dashboard adds the session strip: regular hours for Tokyo,
 Frankfurt (Xetra), London and New York on a 24-hour band in the viewer's
 time zone, DST-correct via IANA zones, labelled as excluding holidays
@@ -64,6 +69,10 @@ reading and reports the failure independently of the other feed.
 Source: `design.md`. Criterion: light/dark, tokens implemented as CSS
 variables, PanelState (ok/stale/error/empty) rendered for every panel,
 keyboard model complete, `HELP` directory lists every function/shortcut.
+The `?` sheet opens at the top and restores focus on close. Verify visible
+keyboard focus, readable contrast, reduced motion and error recovery in
+both themes, including phone widths. The dashboard’s single red marker
+clears the session labels.
 
 ## Stage 2 — depth
 

@@ -49,9 +49,9 @@ local for now; a later Vercel frontend will use the same `API_URL` +
 
 ## Prerequisites
 
-1. A private root `.env` (gitignored, `chmod 600 .env`), copied from
-   `.env.example`. Never commit it.
-2. `API_SHARED_SECRET`: a long random value, for example from
+1. A private root `.env` (gitignored, mode `0600`). For a new installation,
+   run `sh scripts/init-env.sh` once. Never commit it.
+2. `API_SHARED_SECRET`: the setup script generates a random value using
    `openssl rand -hex 32`. Both `api` and `web` receive it from `.env`
    through Compose; it is never baked into an image.
 3. `SEC_USER_AGENT`: `"meridian-terminal <your real contact email>"` for
@@ -61,7 +61,7 @@ local for now; a later Vercel frontend will use the same `API_URL` +
    for the macro dashboard. Set it in the API host's `.env` only and
    recreate the API container. Without it, `503 not_configured` on macro
    requests is expected. The shared secret is still required.
-5. Headlines need no key. For local tone scoring, run the [one-time setup](../README.md#quickstart)
+5. Headlines need no key. For local tone scoring, run the [one-time setup](../README.md#optional-data-sources)
    on the API host after building the image. Model files live in the
    `market-data` volume under `models/`; the SQLite backup below includes
    saved scores only. On small machines set `SENTIMENT_MODEL=off` before
