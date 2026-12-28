@@ -64,6 +64,39 @@ def test_cpi_requests_yoy_and_preserves_gaps(monkeypatch: pytest.MonkeyPatch) ->
     assert [p.v for p in series.points] == [3.4, None, 3.2]
 
 
+@pytest.mark.parametrize(
+    ("series_id", "units", "first"),
+    [("CPIAUCNS", "pc1", "2021-12-01"), ("GDP", "lin", "2021-10-01")],
+)
+def test_fred_periods_starting_before_window_are_trimmed(
+    monkeypatch: pytest.MonkeyPatch, series_id: str, units: str, first: str
+) -> None:
+    def open_fixture(url: str, timeout: int, context: ssl.SSLContext) -> BytesIO:
+        params = parse_qs(urlsplit(url).query)
+        assert params["series_id"] == [series_id]
+        assert params["units"] == [units]
+        assert params["observation_start"] == ["2021-12-28"]
+        assert params["observation_end"] == ["2026-12-28"]
+        return BytesIO(
+            json.dumps(
+                {
+                    "units": units,
+                    "observations": [
+                        {"date": first, "value": "1.0"},
+                        {"date": "2022-01-01", "value": "2.0"},
+                        {"date": "2022-02-01", "value": "3.0"},
+                    ],
+                }
+            ).encode()
+        )
+
+    monkeypatch.setattr("meridian.providers.macro.urlopen", open_fixture)
+    series = MacroSources("fixture").observations(series_id, date(2026, 12, 28))
+    assert series.source == "FRED" and series.asOf == date(2022, 2, 1)
+    assert [p.t for p in series.points] == [date(2022, 1, 1), date(2022, 2, 1)]
+    assert [p.v for p in series.points] == [2.0, 3.0]
+
+
 def test_official_ecb_and_treasury_samples(monkeypatch: pytest.MonkeyPatch) -> None:
     def open_fixture(url: str, timeout: int, context: ssl.SSLContext) -> BytesIO:
         assert "fixture" not in url

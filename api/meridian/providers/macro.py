@@ -123,15 +123,14 @@ class MacroSources:
             items = body["observations"]
             if body["units"] != units or body.get("count", len(items)) != len(items):
                 raise ValueError("Unexpected units or incomplete series")
-            result = observations(
-                "FRED",
-                (
-                    MacroPoint(
-                        t=date.fromisoformat(item["date"]), v=_value(item["value"], ".")
-                    )
-                    for item in items
-                ),
-            )
+            # FRED dates periodic observations at the period start, which can
+            # precede observation_start; trim them to the requested window.
+            points = []
+            for item in items:
+                day = date.fromisoformat(item["date"])
+                if day >= start:
+                    points.append(MacroPoint(t=day, v=_value(item["value"], ".")))
+            result = observations("FRED", points)
         if result.points[0].t < start or result.points[-1].t > today:
             raise ValueError("Observation outside requested period")
         return result
