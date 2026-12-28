@@ -218,6 +218,8 @@ test("search failure and empty results are announced without offering an empty l
     stale: false, refreshing: false, expiresAt: "2030-01-01T00:00:00Z",
   } }));
   await page.goto("/?cmd=HELP");
+  await expect(page.locator("h1")).toHaveText("Help");
+  await expect(page.getByText(/API reachable/)).toBeVisible();
   const command = page.getByRole("combobox");
   await command.fill("Example Company");
   const note = page.getByRole("search").getByRole("status");
