@@ -34,6 +34,10 @@ def _growth(latest: Amount, base: Amount) -> Amount:
     return change**0.2 - 1 if change is not None and change > 0 else None
 
 
+def market_cap(fy: Statement, price: Amount) -> Amount:
+    return price * fy.shares if price and fy.shares and fy.shares > 0 else None
+
+
 def ratios(
     annual: list[Statement], price: Amount, splits: Sequence[date] = ()
 ) -> dict[str, Ratio]:
@@ -53,7 +57,7 @@ def ratios(
     if any(split > fy.end for split in splits):
         price = None
         split_note = "A stock split after year-end changed the price basis."
-    cap = price * fy.shares if price and fy.shares and fy.shares > 0 else None
+    cap = market_cap(fy, price)
     net = _difference(fy.debt, fy.cash)
     ev = cap + net if cap is not None and net is not None else None
     ebitda = None

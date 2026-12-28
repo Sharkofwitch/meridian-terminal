@@ -82,12 +82,14 @@ export function CommandBar() {
       if (event.isComposing || dialog.current?.open || event.altKey || event.defaultPrevented) return;
       const key = event.key.toLowerCase();
       const ctrl = event.ctrlKey || event.metaKey;
-      const editing = event.target instanceof HTMLInputElement;
+      const editing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
       if ((ctrl && key === "k") || (!editing && !ctrl && key === "/")) {
         event.preventDefault();
         prefixUntil = 0;
         input.current?.focus();
         input.current?.select();
+      } else if (key === "escape" && event.target instanceof HTMLSelectElement) {
+        event.target.blur();
       } else if (!editing && !ctrl) {
         if (key === "?") showShortcuts();
         if (key === "escape") open("DASH");

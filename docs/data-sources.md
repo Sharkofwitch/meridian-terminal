@@ -132,6 +132,55 @@ split between those endpoints makes as-filed EPS growth unavailable,
 even if another split occurs after year-end. Missing results retain
 the formula and explain what is needed.
 
+### Screener coverage and calculations
+
+`SCREEN` uses a fixed sample of USD listings in
+[`UNIVERSE`](../api/meridian/screener.py): AAPL, AMD, AMGN, COST, DIS,
+HD, KO, MCD, MSFT and NVDA. Selection favours available Yahoo history
+and comparable US GAAP annual filings. This sample does not track an
+index or represent the whole market. Coverage can change at the next
+filing. Run `scripts/smoke.py --live-screener` against the local services
+to see the number of available values per metric.
+
+- One Yahoo history operation per due symbol requests two years of daily
+  prices and corporate actions. Price is the latest USD close, which can
+  still move during the session. Day change compares it with the previous
+  close. Both use Yahoo's split-adjusted, dividend-unadjusted prices.
+- Yield is the sum of reported cash dividends in the trailing 365 days
+  divided by price, as a percentage. A reported series of zeros gives
+  zero; a missing distribution column leaves a gap. Special dividends
+  count.
+- Distances are `100 × (price / extreme − 1)`, using daily highs and lows
+  over the trailing 52 weeks through the latest session. The high distance
+  is nonpositive and the low distance nonnegative. Both windows exclude
+  their starting date. Require history back to the cutoff and at least
+  240 observations in the 52-week window for distances and yield.
+- RSI 14 uses dividend- and split-adjusted daily closes, the mean gains
+  and losses of the first 14 changes, then Wilder smoothing. An entirely
+  flat series reads 50. A gap over seven calendar days restarts the price
+  history used for calculations. Shorter gaps may include missing sessions.
+- Annual values use the [ratio rules](#ratios) above. The screen also
+  withholds estimated market cap and P/E when Yahoo reports a later split,
+  split history falls short of year-end, or the price predates the filing
+  date. The filing date has day precision. P/E uses positive diluted FY
+  earnings; cap uses FY-end shares and is displayed in billions of USD.
+  When a price is stale, cap and P/E remain last-good estimates from that
+  price; the row is dimmed and the market warning stays visible.
+
+The browser requests one snapshot. On an empty cache the ten symbols
+share one SEC ticker lookup, with at most ten Company Facts lookups and
+ten Yahoo history operations before retries. These are provider operations;
+the underlying client may issue more HTTP requests. Both queues use the
+existing spacing, concurrency, retries and circuit breakers above. Yahoo
+entries share one expiry, 15 minutes after the batch starts; a late
+retry joins the current batch instead of starting another schedule.
+EDGAR retains its shared 24-hour caches. There is no Stooq substitution:
+the fallback lacks the required action history and verified price basis.
+A failed refresh keeps the last good reading, marked stale with its own
+dates and reason. Missing
+market data still allows filing-only measures; missing SEC coverage still
+allows market measures. See [refresh behaviour](architecture.md#data-flow-and-staleness-policy).
+
 ## 4. FRED — macro series
 
 `FRED_API_KEY` enables the macro views. Set a [free personal key](https://fred.stlouisfed.org/docs/api/api_key.html)

@@ -50,6 +50,10 @@ MacroDashboard { series: (MarketResponse<MacroSeries> | MacroFailure)[], curve: 
 Headline     { id, title, url, publisher, publishedAt, source, sentiment? }
 SentimentScore { label, score, model, scoredAt }
 NewsSnapshot { symbol?, topic?, windowStart, windowEnd, feeds[], headlines[], tone }
+ScreenQuote  Quote + { dividendYield?, fromHigh?, fromLow?, rsi?, splitsFrom?, lastSplit? }
+ScreenFacts  { fiscalEnd, marketCap?, pe?, netMargin?, revenueCagr?, netDebtEbitda?, valuationNote? }
+ScreenRow    { symbol, market: MarketResponse<ScreenQuote> | Failure, facts: MarketResponse<ScreenFacts> | Failure }
+ScreenerSnapshot { rows: ScreenRow[] }
 PanelState   { status: ok | stale | error | empty, data?, asOf?, reason? }
 ```
 
@@ -62,6 +66,7 @@ stale/error/empty are designed states, not exceptions.
 | Data | Refresh | Cache TTL | Stale behaviour |
 | --- | --- | --- | --- |
 | Yahoo quotes | on view + refresh while visible | 60 s | show last, dim, "stale since …" |
+| Screener market metrics | on view + refresh while visible | 15 min per batch | date and dim affected rows; retain independent filings |
 | Intraday bars | on view | 5 min | same |
 | Daily bars / history | on view | 12 h | same |
 | Stooq daily prices and quotes | on fallback | 12 h | same |
@@ -137,6 +142,28 @@ commits results in one transaction. A pending view checks back after
 three seconds without bypassing the RSS cache. Failures back off for
 five minutes. The off setting skips all model and score reads.
 
+Slice 7 assembles `/screener` on demand for a fixed universe. The only
+parameter is `wait` (default `false`). A dedicated SQLite key per symbol
+stores the derived market readings from one daily history. The screener
+shares the Yahoo budget with quotes, charts and search, and reuses the
+fundamentals ticker index, filing cache and ratio calculations. It makes
+no additional valuation quote request. The snapshot `asOf` is assembly
+time. Each row dates its own price and annual filing. Cap and P/E depend
+on both inputs. A late retry joins the current batch expiry, so one
+delayed symbol cannot drift into its own refresh schedule. See
+[coverage and calculations](data-sources.md#screener-coverage-and-calculations).
+
+The browser joins a pending refresh once with `wait=true`. The next read
+is due at the earliest fresh expiry, a minute after stale inputs, or a retry
+for temporarily failed inputs (at least a minute, longer `retryAfter` values
+respected).
+A definitive missing filing, ticker or SEC configuration without a retry
+time waits for the next fresh expiry instead of polling every minute.
+Per-key and provider cooldowns still apply on manual retry.
+If neither source has any usable rows the API returns `503` with a retry
+time. A lost API connection leaves the last snapshot visible as stale.
+Filtering and sorting stay in the current view.
+
 ## API surface (data service, v1)
 
 ```text
@@ -145,6 +172,7 @@ GET /quote/{symbol}            GET /quotes?symbols=AAPL,MSFT
 GET /bars/{symbol}?range=1y&interval=1d
                                GET /bars?symbols=AAPL,MSFT&range=1m
 GET /fundamentals/{symbol}     statements + computed ratios
+GET /screener                  fixed US universe, optional ?wait=true
 GET /macro/{series_id}         GET /macro/dashboard   (curated set)
 GET /news?symbol=NVDA          GET /news?topic=market  (also rates)
 GET /sentiment?symbol=NVDA     same headlines, scores and distribution
@@ -159,7 +187,7 @@ its client types from it. No hand-maintained duplicate types.
 The browser uses the `/api` prefix. Its proxy allows only `/health`,
 `/quote/{symbol}`, `/quotes`, `/bars/{symbol}`, `/bars`, `/search`,
 `/fundamentals/{symbol}`, `/macro/dashboard`, `/macro/{series_id}`,
-`/news` and `/sentiment`.
+`/news`, `/sentiment` and `/screener`.
 It rejects other paths locally with 404,
 including `/openapi.json`; access the schema directly on the data
 service with the shared-key header. Market responses add `expiresAt`,

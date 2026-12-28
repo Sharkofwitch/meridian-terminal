@@ -26,9 +26,9 @@ class Fundamentals:
         self.index = Cache(path, MarketResponse[TickerIndex], now)
         self.filings = Cache(path, MarketResponse[Filings], now)
 
-    async def get(
-        self, symbol: str, wait: bool = False
-    ) -> MarketResponse[CompanyFacts]:
+    async def report(
+        self, symbol: str, wait: bool
+    ) -> tuple[MarketResponse[Filings], bool]:
         source = self.provider.name
         missing = SourceError(source, f"No EDGAR coverage for {symbol}.", 404)
         if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)?", symbol):
@@ -53,11 +53,25 @@ class Fundamentals:
             lambda: self.limit.call(lambda: self.provider.facts(cik)),
             wait,
         )
+        combined = saved.model_copy(
+            update={
+                "expiresAt": min(index.expiresAt, saved.expiresAt),
+                "stale": index.stale or saved.stale,
+                "refreshing": index.refreshing or saved.refreshing,
+                "reason": saved.reason or index.reason,
+            }
+        )
+        return combined, sum(value == cik for value in tickers.values()) > 1
+
+    async def get(
+        self, symbol: str, wait: bool = False
+    ) -> MarketResponse[CompanyFacts]:
+        saved, multiple = await self.report(symbol, wait)
         filings = saved.data
         quote = None
         note = None
-        expires = min(index.expiresAt, saved.expiresAt)
-        if filings.annual and sum(value == cik for value in tickers.values()) > 1:
+        expires = saved.expiresAt
+        if filings.annual and multiple:
             note = "Multiple listings share this CIK. Price ratios are unavailable."
         elif filings.annual:
             try:
@@ -93,11 +107,11 @@ class Fundamentals:
             ),
         )
         return MarketResponse[CompanyFacts](
-            source=source,
+            source=saved.source,
             asOf=filings.asOf,
             data=data,
             expiresAt=expires,
-            stale=index.stale or saved.stale,
-            refreshing=index.refreshing or saved.refreshing,
-            reason=saved.reason or index.reason,
+            stale=saved.stale,
+            refreshing=saved.refreshing,
+            reason=saved.reason,
         )

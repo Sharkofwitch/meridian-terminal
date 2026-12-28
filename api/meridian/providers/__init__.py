@@ -13,6 +13,7 @@ from ..models import (
     Quote,
     ReleaseCalendar,
     RssFeed,
+    ScreenQuote,
     SearchResults,
     TickerIndex,
     TreasuryRates,
@@ -28,6 +29,7 @@ class QuoteProvider(Protocol):
 
 class Primary(QuoteProvider, Protocol):
     def quote(self, symbol: str) -> Quote: ...
+    def screen(self, symbol: str) -> ScreenQuote: ...
     def search(self, query: str) -> SearchResults: ...
 
 

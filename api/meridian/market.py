@@ -1,11 +1,19 @@
 import calendar
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from .cache import Cache, version
-from .models import History, MarketResponse, Quote, Range, SearchResults, Window
+from .models import (
+    History,
+    MarketResponse,
+    Quote,
+    Range,
+    ScreenQuote,
+    SearchResults,
+    Window,
+)
 from .providers import Primary, QuoteProvider, SourceError
 from .providers.limits import Limit
 
@@ -47,6 +55,7 @@ class Market:
         self.main_limit = Limit(primary.name, 0.35, now)
         self.backup_limit = Limit(fallback.name, 1, now)
         self.quotes = Cache(path, MarketResponse[Quote], now)
+        self.screens = Cache(path, MarketResponse[ScreenQuote], now)
         self.history = Cache(path, MarketResponse[History], now)
         self.searches = Cache(path, MarketResponse[SearchResults], now)
 
@@ -101,6 +110,28 @@ class Market:
             wait,
             request,
             lambda daily: Quote.from_closes(daily, [bar.c for bar in daily.bars[-2:]]),
+        )
+
+    def screen_batch_expiry(self, symbols: Sequence[str]) -> datetime:
+        now = self.screens.now()
+        expiries = [
+            saved.expiresAt
+            for symbol in symbols
+            if (saved := self.screens.read(f"{self.primary.name}:screen:{symbol}"))
+            and not saved.stale
+            and saved.expiresAt > now
+        ]
+        return min(expiries, default=now + timedelta(minutes=15))
+
+    async def screen(
+        self, symbol: str, expiry: datetime, wait: bool
+    ) -> MarketResponse[ScreenQuote]:
+        # Stooq has neither cash distributions nor a verified adjustment basis.
+        return await self.screens.get(
+            f"{self.primary.name}:screen:{symbol}",
+            expiry,
+            lambda: self.main_limit.call(lambda: self.primary.screen(symbol)),
+            wait,
         )
 
     async def bars(
