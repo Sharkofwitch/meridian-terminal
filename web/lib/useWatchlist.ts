@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import type { PanelState } from "./panel";
 import {
   addEntry,
   moveEntry,
@@ -9,72 +10,65 @@ import {
   type WatchlistEntry,
 } from "./watchlist";
 
-const STORAGE_REASON =
-  "Could not save to this browser's storage (full or blocked), so the watchlist was not changed.";
+type Snapshot = { asOf: string } & (
+  | { entries: WatchlistEntry[]; raw: string | null }
+  | { entries: null; reason: string }
+);
 
-/**
- * Watchlist state backed by localStorage. `null` until the stored list
- * has been read, so first paint never claims an empty watchlist.
- * Other tabs stay in sync through the storage event.
- *
- * A mutation is applied only once it is persisted: if the write fails
- * (quota, blocked storage) the list stays as it was and the caller
- * gets the reason, instead of a success that a reload would undo.
- */
-export function useWatchlist() {
-  const [entries, setEntries] = useState<WatchlistEntry[] | null>(null);
-  // Mirror for mutations: two adds in quick succession must not lose the
-  // first to a stale render closure.
-  const current = useRef<WatchlistEntry[]>([]);
-
-  useEffect(() => {
-    const read = () => {
-      try {
-        current.current = parseStored(localStorage.getItem(WATCHLIST_KEY));
-      } catch {
-        current.current = [];
-      }
-      setEntries(current.current);
+function read(): Snapshot {
+  const asOf = new Date().toISOString();
+  try {
+    const raw = localStorage.getItem(WATCHLIST_KEY);
+    const entries = parseStored(raw);
+    return entries ? { asOf, entries, raw } : {
+      asOf, entries: null, reason: "The saved watchlist is invalid. Check the stored copy before retrying.",
     };
-    read();
+  } catch {
+    return { asOf, entries: null, reason: "Cannot read the watchlist. Allow storage for this site and retry." };
+  }
+}
+
+export function useWatchlist() {
+  const [list, setList] = useState<Snapshot>();
+  useEffect(() => {
+    const reload = () => setList(read());
+    reload();
     const onStorage = (event: StorageEvent) => {
-      if (event.key === WATCHLIST_KEY || event.key === null) read();
+      if (event.key === WATCHLIST_KEY || event.key === null) reload();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const save = useCallback((next: WatchlistEntry[]): string | undefined => {
-    try {
-      localStorage.setItem(WATCHLIST_KEY, JSON.stringify(next));
-    } catch {
-      return STORAGE_REASON;
+  function save(next: WatchlistEntry[]): string | undefined {
+    if (!list?.entries) return "Watchlist unavailable.";
+    // A file read can finish after another edit, even in the same tab.
+    const current = read();
+    if (!current.entries || current.raw !== list.raw) {
+      setList(current);
+      return "The saved watchlist changed or cannot be read. Check the list and retry.";
     }
-    current.current = next;
-    setEntries(next);
-    return undefined;
-  }, []);
+    const raw = JSON.stringify(next);
+    try {
+      localStorage.setItem(WATCHLIST_KEY, raw);
+    } catch {
+      return "Could not save to this browser's storage (full or blocked), so the watchlist was not changed.";
+    }
+    setList({ asOf: new Date().toISOString(), entries: next, raw });
+  }
 
-  const add = useCallback(
-    (input: string) => {
-      const result = addEntry(current.current, input, new Date().toISOString());
+  const entries = list?.entries ?? null;
+  const source = "This browser · local storage";
+  const state: PanelState<WatchlistEntry[]> | undefined = !list ? undefined : list.entries
+    ? { status: "ok", source, asOf: list.asOf, data: list.entries }
+    : { status: "error", source, asOf: list.asOf, reason: list.reason, retry: () => setList(read()) };
+  return {
+    state, entries, replace: save,
+    add(input: string) {
+      const result = addEntry(entries ?? [], input, new Date().toISOString());
       return result.reason ?? save(result.entries);
     },
-    [save],
-  );
-
-  const remove = useCallback(
-    (symbol: string) =>
-      save(current.current.filter((entry) => entry.symbol !== symbol)),
-    [save],
-  );
-
-  const move = useCallback(
-    (symbol: string, delta: -1 | 1) => save(moveEntry(current.current, symbol, delta)),
-    [save],
-  );
-
-  const replace = useCallback((next: WatchlistEntry[]) => save(next), [save]);
-
-  return { entries, add, remove, move, replace };
+    remove: (symbol: string) => save((entries ?? []).filter(entry => entry.symbol !== symbol)),
+    move: (symbol: string, delta: -1 | 1) => save(moveEntry(entries ?? [], symbol, delta)),
+  };
 }

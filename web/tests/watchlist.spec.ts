@@ -117,7 +117,7 @@ test("watchlist: add, reorder, reload, export, wipe, import, remove — by keybo
   await expect(msft).toContainText("400.00");
   await expect(msft).toContainText("+10.00%");
   await expect(msft).toContainText(delay);
-  await expect(msft).toContainText("Sparkline 1M closes, same reading");
+  await expect(msft).toContainText("Sparkline 1M closes, same source and time");
   await expect(msft).toContainText(source);
   await expect(msft.getByRole("img", { name: /MSFT one-month closes, 22 bars/ })).toBeVisible();
   await capture(page, info, "watchlist");
@@ -156,8 +156,9 @@ test("watchlist: add, reorder, reload, export, wipe, import, remove — by keybo
     .toEqual(["AAPL", "MSFT", "SAP.DE"]);
 
   // Cancelling the clear hands focus back to the add field, not the body.
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(add).toBeFocused();
   await expect.poll(() => rowSymbols(page)).toEqual(["AAPL", "MSFT", "SAP.DE"]);
   await page.getByRole("button", { name: "Clear", exact: true }).click();
@@ -221,6 +222,8 @@ test("stale rows mute with a reason; a dead source errors per row and recovers",
   await expect(staleRow).toContainText("50.00");
   const downRow = page.locator(".watch-row", { hasText: "DOWN" });
   await expect(downRow).toContainText("Cannot reach the data service.");
+  await expect(downRow).toContainText(source);
+  await expect(downRow.locator("time")).toHaveAttribute("datetime", asOf);
   await expect(downRow.getByRole("button", { name: "Remove DOWN from watchlist" })).toBeEnabled();
   await capture(page, info, "watchlist-stale-error");
 
@@ -228,6 +231,52 @@ test("stale rows mute with a reason; a dead source errors per row and recovers",
   await downRow.getByRole("button", { name: "Retry" }).first().click();
   await expect(downRow).toContainText("75.00");
   await expect(downRow).toHaveAttribute("data-status", "ok");
+});
+
+test("incomplete batches cannot shift a price onto another ticker or leave rows loading", async ({ page }) => {
+  await seedWatchlist(page, ["MSFT", "AAPL"]);
+  await mockMarket(page, { MSFT: 400, AAPL: 200 });
+  await page.route(/\/api\/quotes\?/, route => route.fulfill({ json: batch([quote("AAPL", 200)]) }));
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row .sparkline")).toHaveCount(2);
+  for (const row of await page.locator(".watch-row").all()) {
+    await expect(row).toContainText("The response did not match the requested tickers.");
+    await expect(row).not.toContainText("200.00");
+    await expect(row.getByRole("button", { name: "Retry" })).toBeVisible();
+  }
+});
+
+test("a single close explains the missing sparkline", async ({ page }) => {
+  await seedWatchlist(page, ["TEST"]);
+  await mockMarket(page, { TEST: 50 });
+  const reading = history("TEST", 50);
+  reading.data.bars = reading.data.bars.slice(-1);
+  await page.route(/\/api\/bars\?/, route => route.fulfill({ json: batch([reading]) }));
+  await page.goto("/?cmd=WATCH");
+  const row = page.locator(".watch-row");
+  await expect(row).toContainText("Only one close");
+  await expect(row).not.toContainText("Sparkline 1M closes");
+  await expect(row.locator("time")).toHaveAttribute("datetime", asOf);
+});
+
+test("a sparkline keeps its own delay and source when the quote fails", async ({ page }) => {
+  await seedWatchlist(page, ["TEST"]);
+  await mockMarket(page, { TEST: 50 });
+  let historyRequests = 0;
+  page.on("request", request => {
+    if (request.url().includes("/api/bars?")) historyRequests++;
+  });
+  await page.route(/\/api\/quotes\?/, route => route.abort());
+  await page.goto("/?cmd=WATCH");
+  const row = page.locator(".watch-row");
+  await expect(row).toContainText("Cannot reach the data service.");
+  await expect(row).toContainText("Meridian web");
+  await expect(row).toContainText(`Sparkline 1M closes · ${delay} · ${source}`);
+  await expect(row.locator("time").last()).toHaveAttribute("datetime", asOf);
+  await page.route(/\/api\/quotes\?/, route => route.fulfill({ json: batch([quote("TEST", 50)]) }));
+  await row.getByRole("button", { name: "Retry" }).click();
+  await expect(row).toContainText("50.00");
+  expect(historyRequests).toBe(1);
 });
 
 test("quote ok but history down: reason and retry in the row, then it recovers itself", async ({ page }) => {
@@ -324,6 +373,11 @@ test("session strip: open sessions in sage, one red now-dot, honest limits", asy
   await expect(strip.locator(".session-row", { hasText: "Frankfurt" }))
     .toContainText("closes 17:30 Frankfurt time");
   await expect(strip.locator(".session-now-dot")).toHaveCount(1);
+  expect(await strip.evaluate(root => {
+    const dot = root.querySelector(".session-now-dot")!.getBoundingClientRect();
+    return [...root.querySelectorAll(".session-axis-track i")].every(label =>
+      label.getBoundingClientRect().bottom <= dot.top);
+  }), "The now marker must clear each hour as it crosses the axis").toBe(true);
   // The now-dot is the only red point in the view: the brand dot yields,
   // and the per-row now-lines are muted, not signal red.
   expect(await page.evaluate(() =>
@@ -373,6 +427,40 @@ test("session strip: open sessions in sage, one red now-dot, honest limits", asy
   expect(weekend.segments.every((segment) => segment === weekend.muted)).toBe(true);
   expect(weekend.tracks).toHaveLength(4);
   expect(weekend.tracks.every((track) => track === weekend.line)).toBe(true);
+});
+
+test("ticker links and suggestions disambiguate a function code; EARN opens a security", async ({ page }) => {
+  await mockMarket(page, { DASH: 100, EARN: 200 });
+  await page.route("**/api/fundamentals/*", route => route.abort());
+  await page.route("**/api/search?*", route => route.fulfill({ json: {
+    ...stamp, data: { ...stamp, results: [{ symbol: "DASH", name: "Test listing" }] },
+    stale: false, refreshing: false, expiresAt: "2030-01-01T00:00:00Z",
+  } }));
+  await seedWatchlist(page, ["DASH", "EARN"]);
+  await page.goto("/?cmd=WATCH");
+  await page.getByRole("link", { name: "DASH", exact: true }).press("Enter");
+  const quote = page.getByRole("region", { name: "Quote" });
+  await expect(quote).toContainText("100.00");
+  await expect(page).toHaveTitle("DASH · Meridian");
+  await page.keyboard.press("/");
+  const command = page.getByRole("combobox");
+  await command.fill("EARN");
+  await command.press("Enter");
+  await expect(quote).toContainText("200.00");
+  await page.keyboard.press("/");
+  await command.fill("DA");
+  const option = page.getByRole("option", { name: /Test listing/ });
+  await expect(option).toContainText("100.00");
+  await option.click();
+  await expect(quote).toContainText("100.00");
+  await page.keyboard.press("/");
+  await command.fill("DASH");
+  await command.press("Enter");
+  await expect(page.locator("h1")).toHaveText("Dashboard");
+  await page.keyboard.press("/");
+  await command.fill("$DASH");
+  await command.press("Enter");
+  await expect(quote).toContainText("100.00");
 });
 
 test("a security can join and leave the watchlist from its own page", async ({ page }) => {
@@ -428,6 +516,7 @@ test("850px and 320px: controls clickable, nothing overlaps or squeezes", async 
     await expect(page.locator(".watch-row").first()).toContainText("200.00");
     await expect(page.locator(".watch-row .sparkline").first()).toBeVisible();
     await expect(page.locator(".session-place").first()).toBeVisible();
+    expect(await page.locator(".watch-toolbar").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const geometry = await page.evaluate(() => {
       const box = (selector: string) => {
         const rect = document.querySelector(selector)!.getBoundingClientRect();
@@ -517,6 +606,52 @@ test("50 symbols refresh in batches, never a request per row", async ({ page }) 
   expect(counts.single).toBe(0);
 });
 
+test("adding a new ticker does not postpone existing quotes or refresh the new one twice", async ({ page }) => {
+  await page.clock.install({ time: new Date(asOf) });
+  await seedWatchlist(page, ["MSFT"]);
+  const prices = { MSFT: 400, AAPL: 200 };
+  await mockMarket(page, prices);
+  const reads: string[][] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/quotes?")) reads.push(batchSymbols(request.url()));
+  });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row")).toContainText("400.00");
+  await page.clock.fastForward(30_000);
+  const add = page.getByLabel("Add ticker");
+  await add.fill("AAPL");
+  await add.press("Enter");
+  await expect(page.locator(".watch-row").last()).toContainText("200.00");
+  prices.MSFT = 410;
+  await page.clock.fastForward(31_000);
+  await expect(page.locator(".watch-row").first()).toContainText("410.00");
+  expect(reads).toEqual([["MSFT"], ["AAPL"], ["MSFT"]]);
+});
+
+test("a longer provider cooldown defers only the affected rows", async ({ page }) => {
+  await page.clock.install({ time: new Date(asOf) });
+  await seedWatchlist(page, ["MSFT", "AAPL"]);
+  await mockMarket(page, { MSFT: 400, AAPL: 200 });
+  const reads: string[][] = [];
+  await page.route(/\/api\/quotes\?/, route => {
+    const symbols = batchSymbols(route.request().url());
+    reads.push(symbols);
+    return route.fulfill({ json: batch(symbols.map(symbol =>
+      symbol === "MSFT" && reads.length === 1
+        ? { ...stamp, error: { code: "too_many_requests", message: "Rate limited.", retryAfter: 120 } }
+        : quote(symbol, symbol === "MSFT" ? 400 : 200 + reads.length))) });
+  });
+  await page.goto("/?cmd=WATCH");
+  const rows = page.locator(".watch-row");
+  await expect(rows.first()).toContainText("Rate limited. Try again in 120 s.");
+  await page.clock.fastForward(61_000);
+  await expect(rows.last()).toContainText("202.00");
+  expect(reads[1]).toEqual(["AAPL"]);
+  await page.clock.fastForward(61_000);
+  await expect(rows.first()).toContainText("400.00");
+  await expect(rows.first()).not.toContainText("Rate limited");
+});
+
 test("50 stale-refreshing symbols wait once per chunk, then retry on the minute", async ({ page }) => {
   const symbols = Array.from({ length: 50 }, (_, i) => `T${i}`);
   await seedWatchlist(page, symbols);
@@ -538,7 +673,8 @@ test("50 stale-refreshing symbols wait once per chunk, then retry on the minute"
     ? history(symbol, 100)
     : {
         ...history(symbol, 100), stale: true, refreshing: true,
-        expiresAt: asOf, reason: "History refresh still running.",
+        expiresAt: symbol === "T1" ? asOf : "2026-03-09T12:00:00Z",
+        reason: symbol === "T1" ? "Quote source still offline." : "History refresh still running.",
       };
   await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
     json: batch(batchSymbols(route.request().url()).map((symbol) =>
@@ -556,6 +692,12 @@ test("50 stale-refreshing symbols wait once per chunk, then retry on the minute"
   const first = page.locator(".watch-row").first();
   await expect(first).toHaveAttribute("data-status", "stale");
   await expect(first).toContainText("Quote source still offline.");
+  await expect(first).toContainText("History refresh still running.");
+  await expect(first).toContainText(/Quote · Stale since .*14:00 UTC/);
+  await expect(first).toContainText(/History · Stale since .*12:00 UTC/);
+  const second = page.locator(".watch-row").nth(1);
+  await expect(second).toContainText("Quote and history · Stale since");
+  expect((await second.innerText()).match(/Quote source still offline\./g)).toHaveLength(1);
 
   // Still stale after the wait: both kinds retry a minute later (the
   // bars do not wait out the quarter-hour), five batches each.
@@ -595,6 +737,32 @@ test("re-adding a removed symbol does not resurrect its old reading", async ({ p
   await expect(row).not.toContainText("200.00");
 });
 
+test("a late batch updates retained rows only, even after re-adding a symbol", async ({ page }) => {
+  await seedWatchlist(page, ["MSFT", "AAPL"]);
+  await mockMarket(page, { MSFT: 400, AAPL: 200 });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/api\/quotes\?/, async route => {
+    const symbols = batchSymbols(route.request().url());
+    if (symbols.length === 1) return route.abort();
+    await pending;
+    await route.fulfill({ json: batch([quote("MSFT", 400), quote("AAPL", 200)]) });
+  });
+  const first = page.waitForRequest(/\/api\/quotes\?symbols=MSFT,AAPL/);
+  await page.goto("/?cmd=WATCH");
+  await first;
+  await page.getByRole("button", { name: "Remove MSFT from watchlist" }).press("Enter");
+  const add = page.getByLabel("Add ticker");
+  await add.fill("MSFT");
+  await add.press("Enter");
+  const row = page.locator(".watch-row", { hasText: "MSFT" });
+  await expect(row).toBeVisible();
+  release();
+  await expect(page.locator(".watch-row", { hasText: "AAPL" })).toContainText("200.00");
+  await expect(row).toContainText("Cannot reach the data service.");
+  await expect(row).not.toContainText("400.00");
+});
+
 test("a clear that cannot be saved keeps its confirmation open", async ({ page }) => {
   await seedWatchlist(page, ["AAPL"]);
   await page.addInitScript(() => {
@@ -631,21 +799,97 @@ test("cold offline: one wording, one retry, the known name stays", async ({ page
   await expect(row.getByRole("button", { name: "Retry" })).toHaveCount(1);
 });
 
-test("blocked storage reads render designed states on watchlist and dashboard", async ({ page }) => {
+test("a denied read never turns a saved list into a writable empty one", async ({ page }, info) => {
+  await mockMarket(page, { MSFT: 400 });
+  await seedWatchlist(page, ["MSFT"]);
   await page.addInitScript(() => {
     const original = Storage.prototype.getItem;
     Storage.prototype.getItem = function (key: string) {
       if (key.startsWith("meridian.")) throw new DOMException("blocked", "SecurityError");
       return original.call(this, key);
     };
+    window.addEventListener("restore-storage", () => { Storage.prototype.getItem = original; });
   });
   await page.goto("/?cmd=WATCH");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
-  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  const panel = page.getByRole("region", { name: "Watchlist" });
+  await expect(panel.getByRole("alert")).toContainText(/cannot read/i);
+  await expect(panel).not.toContainText("No symbols");
+  await expect(page.getByLabel("Add ticker")).toBeDisabled();
+  await expect(page.getByLabel("Import watchlist JSON")).toBeDisabled();
+  await capture(page, info, "blocked-storage");
+  await page.evaluate(() => window.dispatchEvent(new Event("restore-storage")));
+  await panel.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => rowSymbols(page)).toEqual(["MSFT"]);
+  await expect(page.getByLabel("Add ticker")).toBeEnabled();
+});
+
+test("invalid or unreadable files preserve the list without echoing file contents", async ({ page }, info) => {
+  const errors: Error[] = [];
+  page.on("pageerror", error => errors.push(error));
+  await mockMarket(page, { MSFT: 400, AAPL: 200 });
+  await seedWatchlist(page, ["MSFT"]);
+  await page.goto("/?cmd=WATCH");
+  const input = page.getByLabel("Import watchlist JSON");
+  const alert = page.getByRole("region", { name: "Watchlist" }).getByRole("alert");
+  const upload = (text: string) =>
+    input.setInputFiles({ name: "watch.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await expect(input).toBeEnabled();
+  const stored = () => page.evaluate(() => localStorage.getItem("meridian.watchlist.v1"));
+  const original = await stored();
+  for (const [file, problem] of [
+    ['["AAPL",{"toString":0}]', /valid ticker/i],
+    ['["AAPL","<b>private</b>"]', /valid ticker/i],
+    ['{"version":1,"__proto__":{},"entries":[]}', /unknown field/i],
+    ['["AAPL",', /valid JSON/i],
+    [" ".repeat(65536) + '["AAPL"]', /64 KiB/],
+    [JSON.stringify(Array(51).fill("AAPL")), /at most 50/],
+  ] as const) {
+    await upload(file);
+    await expect(alert).toContainText("Import failed, watchlist unchanged");
+    await expect(alert).toContainText(problem);
+    await expect(alert).not.toContainText("private");
+    expect(await stored()).toBe(original);
+  }
+  await page.evaluate(() => {
+    File.prototype.text = () => Promise.reject(new DOMException("private", "NotReadableError"));
+  });
+  await upload('["AAPL"]');
+  await expect(alert).toContainText(/could not read/i);
+  await expect(alert).not.toContainText("private");
+  expect(await stored()).toBe(original);
+  await expect.poll(() => rowSymbols(page)).toEqual(["MSFT"]);
+  await capture(page, info, "import-failed");
+  expect(errors).toEqual([]);
+});
+
+test("a slow file read cannot replace a newer watchlist edit", async ({ page }) => {
+  await mockMarket(page, { AAPL: 200, MSFT: 400 });
+  await page.goto("/?cmd=WATCH");
+  const add = page.getByLabel("Add ticker");
+  await expect(add).toBeEnabled();
+  await page.evaluate(() => {
+    File.prototype.text = () => new Promise(resolve => {
+      window.addEventListener("finish-read", () => resolve('["MSFT"]'), { once: true });
+    });
+  });
+  await page.getByLabel("Import watchlist JSON").setInputFiles({
+    name: "watch.json", mimeType: "application/json", buffer: Buffer.from('["MSFT"]'),
+  });
+  await add.fill("AAPL");
+  await add.press("Enter");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-read")));
+  await expect(page.getByRole("region", { name: "Watchlist" }).getByRole("alert")).toContainText(/changed/i);
+  await expect.poll(() => rowSymbols(page)).toEqual(["AAPL"]);
+  await page.reload();
+  await expect.poll(() => rowSymbols(page)).toEqual(["AAPL"]);
+});
+
+test("storage corruption is distinct from an empty watchlist", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("meridian.watchlist.v1", "{invalid"));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
-  await expect(page.getByRole("region", { name: "Sessions" })).toBeVisible();
-  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Watchlist" }).getByRole("alert")).toContainText(/invalid/i);
+  await expect(page.getByLabel("Add ticker")).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem("meridian.watchlist.v1"))).toBe("{invalid");
 });
 
 test("a throwing localStorage getter renders designed states", async ({ page }) => {
@@ -654,13 +898,15 @@ test("a throwing localStorage getter renders designed states", async ({ page }) 
       get() { throw new DOMException("blocked", "SecurityError"); },
     });
   });
-  await page.goto("/?cmd=WATCH");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
-  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await mockMarket(page, { AAPL: 200 });
+  await page.route("**/api/fundamentals/AAPL*", route => route.abort());
+  await page.goto("/?cmd=AAPL");
+  await expect(page.getByRole("region", { name: "Quote" })).toContainText("200.00");
+  await expect(page.getByRole("button", { name: /Watchlist unavailable/ })).toBeDisabled();
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
   await expect(page.getByRole("region", { name: "Sessions" })).toBeVisible();
-  await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Watchlist" }).getByRole("alert")).toContainText(/cannot read/i);
 });
 
 test("clear and remove prune the name cache to current symbols", async ({ page }) => {

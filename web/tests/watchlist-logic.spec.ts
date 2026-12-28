@@ -62,12 +62,13 @@ test("add validates, dedupes and respects the cap; move stops at the edges", () 
   expect(moveEntry(entries, "NOPE", 1)).toEqual(entries);
 });
 
-test("stored values survive corruption as an empty or cleaned list", () => {
+test("a missing list is empty; a damaged one cannot be silently rewritten", () => {
   expect(parseStored(null)).toEqual([]);
-  expect(parseStored("{broken")).toEqual([]);
-  expect(parseStored(JSON.stringify({ nope: true }))).toEqual([]);
-  expect(parseStored(JSON.stringify([...entries, entries[0], { symbol: "bad symbol", addedAt: "x" }])))
-    .toEqual(entries);
+  expect(parseStored("[]")).toEqual([]);
+  expect(parseStored("{broken")).toBeNull();
+  expect(parseStored(JSON.stringify({ nope: true }))).toBeNull();
+  expect(parseStored(JSON.stringify([...entries, { symbol: "bad symbol", addedAt: "x" }]))).toBeNull();
+  expect(parseStored(JSON.stringify([...entries, entries[0]]))).toEqual(entries);
 });
 
 test("import validation is strict and browser-independent", () => {
@@ -77,6 +78,7 @@ test("import validation is strict and browser-independent", () => {
     // 31 April does not exist, whatever Date.parse in this browser says.
     [file({ version: 1, exportedAt, entries: [{ symbol: "AAPL", addedAt: "2026-04-31T00:00:00.000Z" }] }), /valid symbol or date/],
     [file({ version: 1, exportedAt: "2026-04-31T00:00:00.000Z", entries }), /exportedAt/],
+    [file({ version: 1, exportedAt, entries: [{ symbol: "AAPL", addedAt: `2026-04-01T00:00:00.${"0".repeat(900)}Z` }] }), /valid symbol or date/],
     [file({ version: 1, entries }), /exportedAt/],
     [file({ version: 1, exportedAt: "yesterday", entries }), /exportedAt/],
     // A leap second and out-of-range UTC offsets parse differently per
@@ -91,6 +93,7 @@ test("import validation is strict and browser-independent", () => {
     // The export shape holds entry objects; the bare list holds strings.
     [file({ version: 1, exportedAt, entries: ["AAPL"] }), /valid symbol or date/],
     [file([{ symbol: "AAPL", addedAt: exportedAt }]), /valid ticker/],
+    [file([{ toString: null }]), /valid ticker/],
     [file({ version: "1", exportedAt, entries }), /version 1/],
     [file({ version: 1, exportedAt, entries: [{ symbol: "aapl", addedAt: exportedAt }] }), /valid symbol or date/],
   ] as const) {
@@ -111,7 +114,7 @@ test("the cap is enforced by rejection, never by silent truncation", () => {
     symbol: `T${i}`, addedAt: "2026-12-25T00:00:00.000Z",
   }));
   // A stored list over the cap is corruption, read as unreadable.
-  expect(parseStored(JSON.stringify(over))).toEqual([]);
+  expect(parseStored(JSON.stringify(over))).toBeNull();
   // Exporting over the cap fails loudly instead of dropping the tail.
   expect(() => serializeWatchlist(over, "2026-12-25T12:00:00.000Z")).toThrow(/at most/);
 });
