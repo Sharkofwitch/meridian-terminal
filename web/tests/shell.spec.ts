@@ -193,7 +193,10 @@ test("keyboard focus moves into the chosen view and stays clear of the command b
     await expect(link).toBeInViewport({ ratio: 0.99 });
     expect(await link.evaluate(el => {
       const top = document.querySelector(".command-bar")!.getBoundingClientRect().bottom;
-      return el.getBoundingClientRect().top >= top && getComputedStyle(el).outlineStyle !== "none";
+      const style = getComputedStyle(el);
+      const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const box = el.getBoundingClientRect();
+      return style.outlineStyle !== "none" && box.top - ring >= top && box.bottom + ring <= innerHeight;
     })).toBe(true);
   }
   await page.keyboard.press("g");

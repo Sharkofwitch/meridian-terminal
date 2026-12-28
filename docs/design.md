@@ -64,7 +64,7 @@ blinking). Calm density: many numbers, zero shouting.
   --up:           #4C7A4F;  /* muted green, never neon */
   --down:         #B04A3A;  /* muted brick red */
   --line:         #E3DED2;  /* hairlines */
-  --glass:        rgba(255,255,255,.55);
+  --glass:        rgba(255,255,255,.94);
   --glass-line:   rgba(28,27,23,.08);
 }
 [data-theme="dark"] {
@@ -79,7 +79,7 @@ blinking). Calm density: many numbers, zero shouting.
   --up:           #7FAE7C;
   --down:         #D07A63;
   --line:         #2C2A23;
-  --glass:        rgba(31,30,25,.55);
+  --glass:        rgba(31,30,25,.94);
   --glass-line:   rgba(237,232,220,.10);
 }
 ```
@@ -91,6 +91,9 @@ the brand dot is suppressed. Open sessions are sage, lunch is outlined
 sage, closed and weekend mute toward `--ink-muted`. Stale data
 desaturates toward `--ink-muted`; it never turns red (stale is not an
 alarm).
+
+The command bar and formula tooltips use 94% opacity so text beneath
+them cannot obscure their controls when the browser skips the blur.
 
 ## Typography
 
@@ -151,7 +154,7 @@ alarm).
 `HELP` and the overlay share a shortcut list. Single-character navigation
 leaves typing alone. When the shortcut sheet closes, focus returns to its
 opener. After navigation, Tab starts at the new view’s first control.
-Focus must stay visible below the fixed bar.
+Keep the entire focus outline between the fixed bar and the bottom edge.
 
 ## States
 

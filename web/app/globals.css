@@ -12,7 +12,7 @@
   --up:           #4C7A4F;
   --down:         #B04A3A;
   --line:         #E3DED2;
-  --glass:        rgba(255,255,255,.55);
+  --glass:        rgba(255,255,255,.94);
   --glass-line:   rgba(28,27,23,.08);
   --serif: "Newsreader Variable", Georgia, serif;
   --width: min(1200px, 100% - 72px);
@@ -30,7 +30,7 @@
   --up:           #7FAE7C;
   --down:         #D07A63;
   --line:         #2C2A23;
-  --glass:        rgba(31,30,25,.55);
+  --glass:        rgba(31,30,25,.94);
   --glass-line:   rgba(237,232,220,.10);
 }
 body {
@@ -43,7 +43,7 @@ body {
    after a font-variant-numeric longhand in the same rule, and the
    shorthand resets it to normal. Figures are tabular everywhere. */
 html body, body :is(h1, .message) { font-variant-numeric: tabular-nums; }
-html { scroll-padding-top: 84px; }
+html { scroll-padding-top: 84px; scroll-padding-bottom: 8px; }
 button, [role=option] { cursor: pointer; }
 :focus-visible, main:focus-visible h1 { outline: 2px solid var(--sage-deep); outline-offset: 3px; }
 main:focus-visible { outline: none; }
