@@ -11,34 +11,43 @@ headline. `HELP` opens the function directory.
 
 ## Quickstart
 
-With Docker and the Compose plugin, from a clean checkout:
+You need Git, a POSIX shell, OpenSSL and Docker with the Compose plugin
+(`docker compose up --wait`). Start Docker, then run:
 
 ```bash
 git clone https://github.com/Sharkofwitch/meridian-terminal
 cd meridian-terminal
-cp .env.example .env
-# Edit .env and set API_SHARED_SECRET (for example: openssl rand -hex 32).
+sh scripts/init-env.sh
 # On small machines, set SENTIMENT_MODEL=off before building.
-chmod 600 .env
-docker compose up --build
+docker compose up --build --wait
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000). `API_SHARED_SECRET` is
-required: every API route except `/health` requires the matching
-`X-Meridian-Key` header, and the Next.js proxy adds it server-side from its
-environment. The key never reaches the browser. Compose reads the value
-from the gitignored root `.env` and passes it to both the API and the web
-proxy; never commit `.env`.
+Open [Meridian](http://127.0.0.1:3000) when the command returns. Check the
+session strip and **Meridian API reachable** in the footer. Press `/`,
+type `AAPL` and press Enter for a delayed quote and chart. `HELP` opens
+the directory. You can use these views and `NEWS` without provider keys.
 
-For **financial statements**, also set `SEC_USER_AGENT` in `.env`. Use the
+The setup script creates a private `.env` from `.env.example`, generates
+`API_SHARED_SECRET` and refuses to overwrite an existing file. Run it once.
+Compose passes the secret to the API and the web proxy. The proxy adds
+`X-Meridian-Key` server-side; the key never reaches the browser. Keep
+`.env` out of version control.
+
+The services run in the background. Use `docker compose ps` to check
+their health, `docker compose logs` for startup errors and `docker compose down`
+to stop and remove the containers. The `market-data` volume keeps the cache
+and downloaded model. Run `docker compose up --build --wait` to start again
+or apply changes to `.env`.
+
+## Optional data sources
+
+For **financial statements**, set `SEC_USER_AGENT` in `.env`. Use the
 application name followed by a space and your real contact email, in
-quotes. EDGAR requires this identification. Run `docker compose up
---build` again after changing it. Without a contact the panel explains how
-to configure one.
+quotes. EDGAR requires this identification. Without it the panel explains
+how to configure a contact.
 
 For **macro data**, put a [free FRED API key](https://fred.stlouisfed.org/docs/api/api_key.html)
-in `FRED_API_KEY` in the same `.env` and recreate the API with
-`docker compose up --build`. Only the API container receives the provider
+in `FRED_API_KEY` in the same `.env`. Only the API container receives the provider
 key. With no key, both macro views explain how to enable them and the
 API makes no macro requests. Other panels work independently.
 
@@ -50,7 +59,7 @@ latest successful feed check; individual times are publication times.
 Feeds are cached independently for 15 minutes.
 
 For **local headline tone**, keep `SENTIMENT_MODEL=ProsusAI/finbert` in
-`.env`. With the API image built, run this once from another terminal:
+`.env`. With the API image built, run this once:
 
 ```sh
 docker compose run --rm --no-deps api .venv/bin/python -m meridian.providers.finbert
@@ -71,10 +80,15 @@ inputs alongside the counts. See [coverage and limitations](docs/data-sources.md
 The homelab API deployment behind Cloudflare Tunnel is documented in
 [docs/homelab.md](docs/homelab.md).
 
-`/` or `Ctrl+K` focuses the command bar. Enter `AAPL`, `MSFT`, `SAP.DE`
-or `^GSPC`, or type `Apple` and select a listing with the arrow keys
-and Enter. `HELP` opens the directory; `?` shows shortcuts. `g d`,
-`g w` and `g m` jump to dashboard, watchlist and macro.
+## Using Meridian
+
+`/` or `Ctrl+K` (`⌘ K` on Mac) focuses the command bar. Enter `AAPL`,
+`MSFT`, `SAP.DE` or `^GSPC`, or type `Apple` and select a listing with the arrow keys
+and Enter. A function takes precedence over a ticker: `DASH` opens the
+dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
+Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
+`m`, `n` or `h` for dashboard, watchlist, macro, headlines or help.
+Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
 The **session strip** shows regular Monday–Friday hours (Tokyo
 09:00–11:30 and 12:30–15:30, Frankfurt/Xetra 09:00–17:30, London
@@ -84,19 +98,25 @@ It is daylight-saving correct, and it says in its header what it does
 not know: holidays and early closes are not included.
 
 The **watchlist** (`WATCH`, or the dashboard panel) holds up to 50
-tickers in this browser's local storage — nothing is uploaded. Add a
-ticker in the panel or with **Add to watchlist** on a security page,
-reorder with the ↑/↓ buttons, remove with ×; every control is reachable
-by Tab. Each row shows the delayed price, day change and a one-month
+tickers in this browser's local storage. Symbols and search terms go to
+the API and data providers for lookups. The saved list and its added dates
+stay in this browser. Add a ticker in the panel or with **Add to watchlist**
+on a security page. Reorder with ↑/↓ and remove with ×. Each row shows
+the delayed price, day change and a one-month
 sparkline from real daily closes, with source and timestamp per row,
 and refreshes in batches while the panel is visible (quotes once a
-minute, sparklines every 15 minutes; a stale or failed reading retries
-after a minute, and a chunk already refreshing is re-read once with
-`wait=true`). A stale row mutes and says since when; a dead source
-errors in its row only. **Export JSON**
-downloads `meridian-watchlist.json`; **Import JSON** validates the
-whole file before replacing the list, so a bad file changes nothing.
-The list survives reloads; clearing site data or **Clear** removes it.
+minute, sparklines every 15 minutes). A stale reading or transient failure retries
+after a minute or a longer provider cooldown. The row shows which reading
+is stale and since when. One close alone cannot make a sparkline.
+
+In `WATCH`, **Export JSON** downloads `meridian-watchlist.json`.
+**Import JSON** replaces the list with a Meridian export or a ticker array
+such as `["AAPL","SAP.DE"]` (up to 64 KiB and 50 entries). The first copy of
+each symbol wins. An empty array clears the list. An invalid file or an
+edit detected during import leaves the saved list intact. If storage is
+blocked, allow site storage and choose **Retry**. A damaged list stays
+untouched. **Clear** asks for confirmation; clearing site data also removes
+the list. Keep an export for recovery.
 
 Open **Macro** with `g m`, `MACRO`, or **Open macro** on the dashboard.
 The full table shows policy rates, the US yield spread, inflation, labour
@@ -122,15 +142,13 @@ inputs. Ratios stay on the latest completed fiscal year. [Coverage and
 calculation rules](docs/data-sources.md#3-sec-edgar--fundamentals-filings-insider-data)
 explain the year-end share count, five-year growth and split handling.
 
-Stop with `Ctrl+C` and run `docker compose down` to remove the containers.
-The `market-data` volume retains the local SQLite cache across restarts.
-Search terms and symbols go to the providers and are cached locally.
-
 ## Standalone development
 
 Use Node.js 24, pnpm 10 (version in `web/package.json`) and uv. uv installs
-Python 3.12 if needed. Copy `.env.example` to `.env` and set
-`API_SHARED_SECRET` first. From the repository root in separate terminals:
+Python 3.12 if needed. In a fresh checkout run `sh scripts/init-env.sh`
+once as above. If you already have `.env`, keep it and check that
+`API_SHARED_SECRET` is set. Stop any running Compose stack first.
+From the repository root in separate terminals:
 
 ```sh
 # API on 127.0.0.1:8000
@@ -153,6 +171,9 @@ export API_SHARED_SECRET API_URL
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev
 ```
+
+Open the same [local dashboard](http://127.0.0.1:3000). Stop each dev
+server with `Ctrl+C`.
 
 `/health` checks the web app. `/api/health` reaches FastAPI through the
 same-origin proxy (`API_URL`, default `http://127.0.0.1:8000`), which adds
@@ -186,21 +207,24 @@ pnpm --dir web test
 The browser suite uses Chromium at desktop and phone widths and WebKit at
 phone width. CI checks the generated types for drift, builds both images
 and exercises Compose. Default checks use local fixtures for market data.
-For personal verification against external providers:
+For personal verification against external providers, run the probes
+separately. Browser examples use `desktop`; repeat with `phone` and
+`webkit-phone` in separate minutes to stay within the API limit of
+60 authenticated requests per minute per client.
 
 ```sh
 # Omit --env-file .env to skip the direct SEC check without a contact.
 uv run --env-file .env --project api --locked python scripts/smoke.py --live
-LIVE_MARKET=1 pnpm --dir web test
+LIVE_MARKET=1 pnpm --dir web test tests/market.spec.ts --project=desktop --grep 'live '
 # With SEC_USER_AGENT configured on the API:
-LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts
+LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts --project=desktop --grep 'live '
 # Macro probes only: ECB and Treasury, plus FRED when configured.
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-macro
 # With FRED_API_KEY configured on the API:
-LIVE_FRED=1 pnpm --dir web test tests/macro.spec.ts
+LIVE_FRED=1 pnpm --dir web test tests/macro.spec.ts --project=desktop --grep 'live '
 # Market and ticker RSS through the running API:
 uv run --project api --locked python scripts/smoke.py --live-news
-LIVE_NEWS=1 pnpm --dir web test tests/news.spec.ts
+LIVE_NEWS=1 pnpm --dir web test tests/news.spec.ts --project=desktop --grep 'live '
 ```
 
 The script reports the result of a direct AAPL probe for each provider

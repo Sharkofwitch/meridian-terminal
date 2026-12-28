@@ -67,7 +67,10 @@ test("shell, themes, local health and recovery", async ({ page, request }, info)
 });
 
 test("command bar, keyboard navigation and real empty states", async ({ page }, info) => {
-  await page.route("**/api/search?*", (route) => route.abort());
+  await page.route("**/api/search?*", (route) => route.fulfill({ json: {
+    source: "Test listings", asOf: "2026-03-09T14:00:00Z", data: { results: [] },
+    stale: false, refreshing: false, expiresAt: "2030-01-01T00:00:00Z",
+  } }));
   await page.goto("/");
   await expect(page.getByText(/API reachable/)).toBeVisible();
   const command = page.getByRole("combobox", { name: /command/i });
@@ -94,6 +97,8 @@ test("command bar, keyboard navigation and real empty states", async ({ page }, 
   for (const [key, title] of [
     ["w", "Watchlist"],
     ["m", "Macro"],
+    ["n", "Headlines"],
+    ["h", "Help"],
     ["d", "Dashboard"],
   ]) {
     await page.keyboard.press("g");
@@ -103,7 +108,6 @@ test("command bar, keyboard navigation and real empty states", async ({ page }, 
   for (const [input, title] of [
     ["MACRO", "Macro"],
     ["news nvda", "NVDA"],
-    ["EARN", "Earnings"],
     ["zz ?!", "Not found"],
   ]) {
     await page.keyboard.press("/");
@@ -113,6 +117,123 @@ test("command bar, keyboard navigation and real empty states", async ({ page }, 
     await expect(page.locator("main time").first()).toBeVisible();
     await capture(page, info, title.replace(" ", "-"));
   }
+});
+
+test("HELP covers the working commands and the shortcut sheet starts at the top", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/?cmd=HELP");
+  await expect(page.getByText(/API reachable/)).toBeVisible();
+  await expect(page).toHaveTitle("Help · Meridian");
+  const directory = page.getByRole("navigation", { name: "Functions" });
+  for (const command of ["DASH", "WATCH", "MACRO", "NEWS", "NEWS NVDA", "HELP", "AAPL", "$DASH"]) {
+    await expect(directory.getByText(command, { exact: true })).toBeVisible();
+  }
+  await expect(directory).not.toContainText("Earnings");
+  const keys = page.getByRole("region", { name: "Keyboard shortcuts" });
+  for (const key of ["Ctrl+K", "⌘", "1D", "MAX", "Home", "End", "Tab", "Esc", "g h", "g n"]) {
+    await expect(keys).toContainText(key);
+  }
+  const keyList = await keys.locator("dl").innerText();
+  const opener = directory.getByRole("link", { name: /WATCH/ });
+  await opener.focus();
+  await page.keyboard.press("?");
+  const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(sheet.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole("button", { name: "Close" })).toBeFocused();
+  expect(await sheet.locator("dl").innerText()).toBe(keyList);
+  await page.screenshot({ path: info.outputPath("shortcuts-320.png"), animations: "disabled" });
+  await page.keyboard.press("End");
+  await expect(sheet.locator("dd").last()).toBeInViewport({ ratio: 0.99 });
+  await expect(sheet.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("g");
+  await page.keyboard.press("d");
+  await page.keyboard.press("/");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("?");
+  await expect(sheet.locator("dd").first()).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press("Enter");
+  await expect(opener).toBeFocused();
+  await expect(page).toHaveTitle("Help · Meridian");
+  await page.keyboard.press("/");
+  const command = page.getByRole("combobox");
+  await command.press("ArrowUp");
+  await expect(page.getByRole("option", { selected: true })).toContainText("HELP");
+  await command.press("Escape");
+  await expect(opener).toBeFocused();
+  await opener.press("Enter");
+  await expect(page).toHaveTitle("Watchlist · Meridian");
+  const add = page.getByLabel("Add ticker");
+  await add.fill("g");
+  await add.press("n");
+  await expect(add).toHaveValue("gn");
+  await add.press("Control+k");
+  await expect(command).toBeFocused();
+  await command.press("Escape");
+  await expect(add).toBeFocused();
+});
+
+test("keyboard focus moves into the chosen view and stays clear of the command bar", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await expect(page.getByText(/API reachable/)).toBeVisible();
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press("/");
+  const command = page.getByRole("combobox");
+  await command.fill("help");
+  await command.press("Enter");
+  await expect(page.locator("h1")).toHaveText("Help");
+  await page.keyboard.press(tab);
+  await expect(page.getByRole("link", { name: "Back to dashboard" })).toBeFocused();
+  const links = page.getByRole("navigation", { name: "Functions" }).getByRole("link");
+  for (const link of await links.all()) {
+    await page.keyboard.press(tab);
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 0.99 });
+    expect(await link.evaluate(el => {
+      const top = document.querySelector(".command-bar")!.getBoundingClientRect().bottom;
+      const style = getComputedStyle(el);
+      const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const box = el.getBoundingClientRect();
+      return style.outlineStyle !== "none" && box.top - ring >= top && box.bottom + ring <= innerHeight;
+    })).toBe(true);
+  }
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+  await expect(page.locator("h1")).toBeInViewport({ ratio: 1 });
+  await links.filter({ hasText: "WATCH" }).press("Enter");
+  await expect(page.locator("h1")).toHaveText("Watchlist");
+  await expect(page.getByRole("main")).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(page.getByRole("link", { name: "Back to dashboard" })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(page.getByLabel("Add ticker")).toBeFocused();
+});
+
+test("search failure and empty results are announced without offering an empty listbox", async ({ page }) => {
+  let down = true;
+  await page.route("**/api/search?*", route => down ? route.abort() : route.fulfill({ json: {
+    source: "Test listings", asOf: "2026-03-09T14:00:00Z", data: { results: [] },
+    stale: false, refreshing: false, expiresAt: "2030-01-01T00:00:00Z",
+  } }));
+  await page.goto("/?cmd=HELP");
+  await expect(page.locator("h1")).toHaveText("Help");
+  await expect(page.getByText(/API reachable/)).toBeVisible();
+  const command = page.getByRole("combobox");
+  await command.fill("Example Company");
+  const note = page.getByRole("search").getByRole("status");
+  await expect(note).toContainText("Search unavailable");
+  await expect(command).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await command.press("Enter");
+  await expect(page.locator("h1")).toContainText("Search unavailable");
+  down = false;
+  await page.getByRole("region", { name: "Near matches" }).getByRole("button", { name: "Retry" }).press("Enter");
+  await expect(page.locator("h1")).toContainText("Not found");
+  await command.fill("Another Company");
+  await expect(note).toContainText("No listings found");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
 });
 
 test("pointer navigation, reduced motion and a narrow layout", async ({ page }, info) => {
@@ -130,6 +251,9 @@ test("pointer navigation, reduced motion and a narrow layout", async ({ page }, 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Macro");
   await page.getByRole("link", { name: "Meridian" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await expect(page.locator(".panel-body").first()).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".icon-button").first()).toHaveCSS("transition-duration", "0s");
   await capture(page, info, "reduced-motion");
 });
 

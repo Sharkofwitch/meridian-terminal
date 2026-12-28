@@ -25,7 +25,7 @@ export const WATCHLIST_MAX = 50;
  */
 export function isInstant(value: unknown): value is string {
   if (typeof value !== "string") return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.exec(value);
   if (!match) return false;
   const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
   // Second 60 (a leap second) and offsets of a full day or more parse
@@ -80,18 +80,15 @@ export function cleanEntries(entries: WatchlistEntry[]): WatchlistEntry[] {
   });
 }
 
-/** Parse the stored value; anything unreadable reads as an empty list. */
-export function parseStored(raw: string | null): WatchlistEntry[] {
-  if (!raw) return [];
+/** Only an absent key means a new list. Never overwrite an unreadable one on Add. */
+export function parseStored(raw: string | null): WatchlistEntry[] | null {
+  if (raw === null) return [];
   try {
     const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return [];
-    const entries = cleanEntries(value.filter(isEntry));
-    // Only this app writes the stored list, capped; over the cap is
-    // corruption, and truncating it would silently lose the tail.
-    return entries.length > WATCHLIST_MAX ? [] : entries;
+    return Array.isArray(value) && value.length <= WATCHLIST_MAX && value.every(isEntry)
+      ? cleanEntries(value) : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -107,6 +104,17 @@ export function serializeWatchlist(entries: WatchlistEntry[], exportedAt: string
 export type ImportResult =
   | { ok: true; entries: WatchlistEntry[] }
   | { ok: false; reason: string };
+
+export async function readWatchlistFile(file: File): Promise<ImportResult> {
+  if (file.size > 64 * 1024) return { ok: false, reason: "Choose a file up to 64 KiB." };
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    return { ok: false, reason: "Could not read the file. Choose a readable JSON file." };
+  }
+  return parseWatchlistFile(text);
+}
 
 /**
  * Validate an import file as a whole: a bad file changes nothing.
@@ -132,7 +140,7 @@ export function parseWatchlistFile(text: string): ImportResult {
     for (const item of value) {
       const symbol = typeof item === "string" ? normalizeSymbol(item) : null;
       if (!symbol) {
-        return { ok: false, reason: `"${String(item)}" is not a valid ticker.` };
+        return { ok: false, reason: `Item ${entries.length + 1} is not a valid ticker.` };
       }
       entries.push({ symbol, addedAt: now });
     }

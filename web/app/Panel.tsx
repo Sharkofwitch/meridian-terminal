@@ -37,7 +37,8 @@ export function Panel<T>({ title, state, children, actions, toolbar, delay, deta
         {state && (
           <div className="panel-meta">
             {delay && <span className="delay">{delay} · </span>}
-            <span>{state.source}</span> · <time dateTime={state.asOf}>{stamp(state.asOf)}</time>
+            <span>{state.source}</span><span className="meta-separator"> · </span>
+            <time dateTime={state.asOf}>{stamp(state.asOf)}</time>
             {detail}
             {state.status === "stale" && (
               <div role="status">
@@ -52,7 +53,7 @@ export function Panel<T>({ title, state, children, actions, toolbar, delay, deta
       {(!summary || !content) && <div className="panel-body">
         {toolbar}
         {!state && (
-          <div aria-label="Loading" className="skeleton">
+          <div role="progressbar" aria-label={`Loading ${title}`} className="skeleton">
             <i />
             <i />
             <i />

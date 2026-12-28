@@ -37,7 +37,7 @@
 .formula {
   position: absolute; z-index: 1; inset: auto 0 calc(100% + 3px);
   padding: 11px 14px; border: 1px solid var(--glass-line); border-radius: 12px;
-  background: color-mix(in srgb, var(--paper-raised) 85%, var(--glass));
+  background: var(--glass);
   backdrop-filter: blur(18px); box-shadow: 0 8px 20px var(--glass-line);
   font-size: 13px; pointer-events: none;
 }

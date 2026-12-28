@@ -220,7 +220,9 @@ test("live market and NVDA titles agree with the proxied RSS snapshots", async (
     const path = `/api/news?${symbol ? `symbol=${symbol}` : "topic=market"}`;
     const reading = page.waitForResponse(response => response.url().endsWith(path));
     await page.goto(symbol ? "/?cmd=NEWS%20NVDA" : "/?cmd=NEWS");
-    const body: components["schemas"]["MarketResponse_NewsSnapshot_"] = await (await reading).json();
+    const snapshot = await reading;
+    expect(snapshot.status(), path).toBe(200);
+    const body: components["schemas"]["MarketResponse_NewsSnapshot_"] = await snapshot.json();
     expect(body.data.symbol).toBe(symbol);
     expect(body.data.headlines.length).toBeGreaterThan(0);
     const panel = region(page, symbol ?? "Market");

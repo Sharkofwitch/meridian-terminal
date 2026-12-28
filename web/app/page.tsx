@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Macro } from "./Macro";
 import { News } from "./News";
@@ -8,27 +8,46 @@ import { ShortcutList } from "./ShortcutList";
 import { NearMatches, Security } from "./Security";
 import { Watchlist } from "./Watchlist";
 
-export default async function Page({ searchParams }: PageProps<"/">) {
+async function pageCommand({ searchParams }: PageProps<"/">) {
   const { cmd } = await searchParams;
-  const input = (Array.isArray(cmd) ? cmd[0] : cmd) ?? "";
-  const command = resolveCommand(input);
+  const input = ((Array.isArray(cmd) ? cmd[0] : cmd) ?? "").slice(0, 80).toWellFormed();
+  return { input, command: resolveCommand(input) };
+}
+
+export async function generateMetadata(props: PageProps<"/">) {
+  const { command } = await pageCommand(props);
+  return { title: `${command.code === "UNKNOWN" ? "Search" : command.label} · Meridian` };
+}
+
+export default async function Page(props: PageProps<"/">) {
+  const { input, command } = await pageCommand(props);
   const { code, label } = command;
   if (code === "SECURITY") return <Security key={label} symbol={label} />;
-  if (code === "UNKNOWN") return <NearMatches key={input} query={input.slice(0, 80)} />;
+  if (code === "UNKNOWN") return <NearMatches key={input} query={input} />;
   const local = { source: "Meridian", asOf: new Date().toISOString() };
   const dashboard = code === "DASH";
   const watch = code === "WATCH";
   const macro = code === "MACRO";
   const help = code === "HELP";
-  const directory = functions.filter((item) => item.code !== code);
+  const directory = help ? [
+    ...functions,
+    { code: "NEWS NVDA", label: "Headlines for one ticker" },
+    { code: "AAPL", label: "Quote, chart, filings and ratios" },
+    { code: "$DASH", label: "Use $ for a ticker that shares a command" },
+  ] : functions.filter(item => item.code !== code);
   const links = (
     <Panel title="Functions" state={{ ...local, status: "ok", data: directory }}>
       {(items) => (
         <nav aria-label="Functions">
+          {help && <p className="command-guide">
+            Enter a ticker or a company name such as Apple. Choose a listing with the arrow keys and Enter,
+            or open a command below.
+          </p>}
           {items.map((item) => (
-            <Link className="function-row" key={item.code} href={commandHref(item.code)}>
+            <Link className="function-row" key={item.code} href={commandHref(item.code)}
+              aria-current={item.code === code ? "page" : undefined}>
               <code>{item.code}</code>
-              <span>{help && item.code === "NEWS" ? "Headlines · NEWS NVDA" : item.label}</span>
+              <span>{item.label}</span>
               <span aria-hidden="true">→</span>
             </Link>
           ))}
@@ -71,17 +90,13 @@ export default async function Page({ searchParams }: PageProps<"/">) {
         {watch && <Watchlist />}
         {macro && <Macro />}
         {code === "NEWS" && <News symbol={"symbol" in command ? command.symbol : undefined} />}
+        {help && links}
         {help && (
           <Panel title="Keyboard shortcuts" state={{ ...local, status: "ok", data: shortcuts }}>
             {(items) => <ShortcutList items={items} />}
           </Panel>
         )}
-        {code === "EARN" && (
-          <Panel title={label} state={{
-            ...local, status: "empty", reason: "No earnings calendar is connected to this workspace.",
-          }} />
-        )}
-        {dashboard ? <div className="grid gap-4"><News compact />{links}</div> : links}
+        {dashboard ? <div className="grid gap-4"><News compact />{links}</div> : !help && links}
       </div>
     </>
   );

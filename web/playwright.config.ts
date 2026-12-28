@@ -4,6 +4,7 @@ const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 
 export default defineConfig({
   testDir: "./tests",
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
     baseURL: process.env.BASE_URL ?? "http://127.0.0.1:3000",
     screenshot: "only-on-failure",

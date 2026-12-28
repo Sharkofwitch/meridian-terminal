@@ -10,8 +10,8 @@ implements: payload, limits, auth, fallback.
   dividends, options chains, earnings dates, analyst estimates (where Yahoo
   exposes them), FX, indices, crypto pairs.
 - **Auth:** none. **Limits:** unofficial scraping of Yahoo endpoints;
-  aggressive polling gets throttled/blocked. Poll watchlist ≤ 1/min, batch
-  symbols, cache hard.
+  aggressive polling gets throttled/blocked. Poll each watchlist ticker at
+  most once a minute, batch due symbols and cache results.
 - **Legal:** grey zone. Yahoo's terms do not license redistribution.
   Personal/local use only; never the basis of a public product.
 - **Fallback:** Stooq (below) for daily bars/quotes; UI labels the switch.
@@ -39,7 +39,8 @@ implements: payload, limits, auth, fallback.
   indices, FX, commodities. End-of-day quality.
 - **Access:** `https://stooq.com/q/d/l/` can require verification or a
   key. Set `STOOQ_API_KEY` in `.env` if available. A challenge page,
-  denial, HTTP failure or malformed CSV is a source failure. A `No data`
+  denial, HTTP failure (including a 404 from the download endpoint) or
+  malformed CSV is a source failure. A `No data`
   CSV response means the listing has no coverage.
 - **Slice 1:** automatic fallback for quotes and daily history. The CSV
   supplies dates only, so the UI labels it `End of day` and marks the
@@ -170,9 +171,11 @@ it covers at least the last cached date. The source change is labelled.
 **Local budgets:** SQLite cache and scheduled refresh every six hours.
 One queue for all FRED series and calendars (500 ms between starts,
 12 s operation deadline); ECB and Treasury have separate queues (1 s
-between starts, 7 s deadline). Each allows two concurrent operations,
-5 s network timeout and one transient retry after 500 ms. A 429 pauses
-the source for at least 60 s, respecting longer `Retry-After` seconds.
+between starts, 12 s and 7 s deadlines respectively). The five-year
+ECB CSV has a 10 s network timeout. FRED and Treasury use 5 s. Each
+allows two concurrent calls and at most one transient retry after 500 ms
+within its deadline. A 429 pauses the source for at least 60 s, respecting
+longer `Retry-After` seconds.
 Three consecutive failures pause it for 60 s. A FRED access rejection
 backs off for five minutes. Errors exclude upstream URLs and bodies.
 
@@ -237,7 +240,7 @@ separately. Dates can change and a decision can precede its effective rate.
   Setup downloads only the pinned configuration, vocabulary, tokenizer
   metadata and safetensors weights. The API verifies the weights against
   the published SHA-256 and checks the label order on first load. The
-  weights remain on the host. See [setup](../README.md#quickstart).
+  weights remain on the host. See [setup](../README.md#optional-data-sources).
 - **Runtime:** the `sentiment` extra installs Transformers and CPU
   PyTorch. Only explicit setup downloads the model. Inference uses local
   files and the displayed title alone. A missing model, failed batch or

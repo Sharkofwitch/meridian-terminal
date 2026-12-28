@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" data-theme="light">
       <body>
         <CommandBar />
-        <main id="workspace">{children}</main>
+        <main id="workspace" tabIndex={-1}>{children}</main>
         <footer>
           <ServiceStatus />
         </footer>

@@ -69,7 +69,7 @@ stale/error/empty are designed states, not exceptions.
 | Fundamentals (EDGAR) | on view | 24 h (filings change rarely) | same |
 | Macro observations, calendars, Treasury table | on startup, every 6 h and on view | 6 h | retain each last good reading and mark its own expiry |
 | Headlines | on view | 15 min | same |
-| Sentiment | scored once per headline, stored | permanent | n/a |
+| Sentiment | scored once per exact title and model revision | permanent | n/a |
 
 Rules: cache-first reads with background revalidation; a failed refresh
 never evicts last-good data; every provider call has timeout, bounded retry
@@ -149,7 +149,6 @@ GET /macro/{series_id}         GET /macro/dashboard   (curated set)
 GET /news?symbol=NVDA          GET /news?topic=market  (also rates)
 GET /sentiment?symbol=NVDA     same headlines, scores and distribution
 GET /search?q=apple            symbol/company resolution
-GET /earnings?from=&to=        calendar (stage 2)
 ```
 
 Responses: `{ data, asOf, source, stale }` envelope everywhere. Errors:
@@ -200,7 +199,8 @@ the selected interval. Missing history leaves a gap in the line.
 
 ## Configuration
 
-`.env` (gitignored), documented in `.env.example`:
+`sh scripts/init-env.sh` creates a private, gitignored `.env` from
+`.env.example` and fills the shared secret. It refuses to overwrite a file.
 
 ```text
 FRED_API_KEY=            # free key, fred.stlouisfed.org
@@ -231,27 +231,30 @@ No key, no crash: a missing FRED key disables macro panels with a clear
 
 ## Watchlist and sessions (slice 3)
 
-The watchlist is browser state, not API state: entries
-`{ symbol, addedAt }` in local storage under `meridian.watchlist.v1`,
-capped at 50, synced across tabs via the storage event, exported and
-imported as a versioned JSON file (`{ version: 1, exportedAt, entries }`).
-Import validates the whole file before replacing the list; a bad file
-changes nothing, and unknown fields reject it outright (a future format
-bumps the version). A mutation is applied only once it is persisted, so
-a full or blocked storage reports the failure instead of a success a
-reload would undo. Rows read through the batch endpoints
-(`GET /quotes?symbols=…`, `GET /bars?symbols=…&range=1m`, at most ten
-symbols per request, entries in request order with per-symbol failures
-as entries), never a request per row. At the 50-symbol cap a fresh
-cycle is five quote requests a minute plus five bars requests a
-quarter-hour, inside the polling budget in `data-sources.md`. A chunk
-that answers stale-and-refreshing is re-read once with `wait=true`, so
-a stale cycle costs up to five initial plus five follow-up requests
-per kind (10 quotes + 10 bars at the cap); readings still stale after
-that retry a minute later, bars included, instead of waiting out the
-quarter-hour. Sparklines are one-month daily closes.
-Last known company names are cached beside the list so a cold offline
-start still names its rows.
+The browser stores up to 50 `{ symbol, addedAt }` entries under
+`meridian.watchlist.v1`. Tabs reread the list on storage events. Only an
+absent key starts a new list. An unreadable or damaged copy disables edits
+until a successful read. Each edit compares the saved text against the
+snapshot it started from and reports success only after writing. This
+catches edits during a file read; the comparison and write are separate
+local storage operations, so simultaneous tab writes can still race.
+
+Import accepts a versioned JSON export (`{ version: 1, exportedAt, entries }`)
+or a bare array of ticker strings. Check the 64 KiB file size before reading
+and the 50-entry cap before deduplication. Retain the first occurrence of
+each ticker. Invalid dates, symbols or unknown fields reject the whole
+import. Only the most recently selected file can replace the list.
+
+Symbol lookups go to the API. The browser groups due readings by kind
+(`GET /quotes?symbols=…`, `GET /bars?symbols=…&range=1m`), at most ten per
+request. It checks batch length and ticker order before assigning any
+prices, and ignores late replies for removed or re-added entries. Fifty
+symbols due together take five requests per kind. Quotes are due after
+one minute, one-month daily sparklines after 15 minutes. A pending
+refresh gets one follow-up with `wait=true`. Stale readings and transient
+failures retry after a minute or a longer `retryAfter`. Manual retry
+requests only the affected readings in that row. Last known company
+names are cached beside the list for offline starts.
 
 The session strip is a pure function of an instant
 (`web/lib/sessions.ts`): regular Monday–Friday hours per exchange in

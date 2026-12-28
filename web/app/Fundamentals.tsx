@@ -46,6 +46,12 @@ function Statements({ facts }: { facts: Facts }) {
   const series = quarterly ? facts.quarterly : facts.annual;
   const offset = Math.floor(Math.min(first, Math.max(0, series.length - 1)) / size) * size;
   const periods = series.slice(offset, offset + size);
+  function turnPage(button: HTMLButtonElement, next: number) {
+    setFirst(next);
+    if (next === 0 || next + size >= series.length) {
+      requestAnimationFrame(() => button.parentElement?.querySelector<HTMLButtonElement>("button:enabled")?.focus());
+    }
+  }
   return (
     <>
       <div className={`chart-toolbar ${styles.toolbar}`}>
@@ -59,8 +65,8 @@ function Statements({ facts }: { facts: Facts }) {
         </div>
         {series.length > size && (
           <div className="ranges" role="group" aria-label="Statement periods">
-            <button tabIndex={0} disabled={!offset} onClick={() => setFirst(offset - size)}>Newer</button>
-            <button tabIndex={0} disabled={offset + size >= series.length} onClick={() => setFirst(offset + size)}>Older</button>
+            <button tabIndex={0} disabled={!offset} onClick={e => turnPage(e.currentTarget, offset - size)}>Newer</button>
+            <button tabIndex={0} disabled={offset + size >= series.length} onClick={e => turnPage(e.currentTarget, offset + size)}>Older</button>
           </div>
         )}
       </div>

@@ -64,7 +64,7 @@ blinking). Calm density: many numbers, zero shouting.
   --up:           #4C7A4F;  /* muted green, never neon */
   --down:         #B04A3A;  /* muted brick red */
   --line:         #E3DED2;  /* hairlines */
-  --glass:        rgba(255,255,255,.55);
+  --glass:        rgba(255,255,255,.94);
   --glass-line:   rgba(28,27,23,.08);
 }
 [data-theme="dark"] {
@@ -79,7 +79,7 @@ blinking). Calm density: many numbers, zero shouting.
   --up:           #7FAE7C;
   --down:         #D07A63;
   --line:         #2C2A23;
-  --glass:        rgba(31,30,25,.55);
+  --glass:        rgba(31,30,25,.94);
   --glass-line:   rgba(237,232,220,.10);
 }
 ```
@@ -91,6 +91,9 @@ the brand dot is suppressed. Open sessions are sage, lunch is outlined
 sage, closed and weekend mute toward `--ink-muted`. Stale data
 desaturates toward `--ink-muted`; it never turns red (stale is not an
 alarm).
+
+The command bar and formula tooltips use 94% opacity so text beneath
+them cannot obscure their controls when the browser skips the blur.
 
 ## Typography
 
@@ -107,9 +110,10 @@ alarm).
 ## Layout
 
 - **Command bar** fixed at top: glass, blur, one input. `AAPL ⏎` opens the
-  security page; `MACRO`, `NEWS NVDA`, `EARN`, `HELP` route to functions.
-  Autocomplete shows symbol, name, exchange, last price. `/` or `Ctrl+K`
-  focuses from anywhere; `Esc` returns.
+  security page. A function wins an exact match; `$DASH` opens the listing
+  and `DASH` opens the dashboard. Suggestions show the symbol, name,
+  exchange and a dated, delay-labelled price when available. Announce failed
+  and empty searches even when there are no options to select.
 - **Panels** on a hairline grid: raised paper, 1 px `--line` borders,
   12–16 px radius, glass only for overlays (command bar, menus, tooltips).
   Panel header: small-caps title, source + as-of right-aligned in muted
@@ -121,11 +125,12 @@ alarm).
   New York as a 24-hour band on the viewer's local day, open sessions
   in sage, the now-marker the view's one red point), then the
   watchlist, macro strip (Fed and ECB rates, 10Y−2Y spread, CPI,
-  unemployment, VIX), headlines with sentiment, calendar countdowns.
+  unemployment, VIX), ticker examples, headlines with tone and function links.
   The session strip states its limit in its header: regular hours, Monday
   to Friday; holidays and early closes are not modelled. The macro strip
   shows dated values and changes. `MACRO` opens the full table with
-  five-year histories, upcoming dates and the Treasury yield curve.
+  five-year histories, upcoming dates and the Treasury yield curve. The red
+  now-marker sits below the hour labels so it clears the numerals at noon.
 - **Phone width:** single column, command bar sticky, tables become
   two-line rows; nothing essential requires horizontal scrolling.
 - **Motion:** 150–250 ms ease-out fades/slides on panel state change;
@@ -136,23 +141,30 @@ alarm).
 
 | Key | Action |
 | --- | --- |
-| `/` or `Ctrl+K` | focus command bar |
-| `AAPL ⏎` | open security |
-| `MACRO` / `NEWS <t>` / `EARN` / `HELP` | function routing |
-| `1`–`9` (in security page) | chart timeframe |
-| `g d` / `g w` / `g m` | go dashboard / watchlist / macro |
-| `?` | shortcut overlay |
-| `Esc` | back / blur |
+| `/` or `Ctrl+K` (`⌘ K` on Mac) | focus command bar |
+| `↑` / `↓`, Enter | select a suggestion and open it |
+| `AAPL` / `$DASH` / `NEWS NVDA` | security / ticker sharing a function code / ticker headlines |
+| `g d` / `g w` / `g m` / `g n` / `g h` | `DASH` / `WATCH` / `MACRO` / `NEWS` / `HELP` |
+| `1`–`7` on a security page | 1D, 1W, 1M, 6M, 1Y, 5Y, MAX |
+| `←` / `→`, Home / End on the plot | adjacent candles, first / latest candle |
+| Tab / Shift+Tab, Space | move through controls and formulas, activate a button |
+| `?` | open shortcut overlay |
+| Esc | dismiss an overlay or confirmation, leave a field, otherwise return to dashboard |
 
-Every shortcut is listed in `HELP`; no hidden gestures.
+`HELP` and the overlay share a shortcut list. Single-character navigation
+leaves typing alone. When the shortcut sheet closes, focus returns to its
+opener. After navigation, Tab starts at the new view’s first control.
+Keep the entire focus outline between the fixed bar and the bottom edge.
 
 ## States
 
-Loading = skeleton in panel shape, never spinner-only. Empty = one serif
-sentence saying what would appear here and why it doesn't. Error = reason,
-last-good timestamp if any, retry button. Stale = muted values + "stale
-since HH:MM" in the header. Delayed = "15 min delayed" beside the price,
-always, in the same size as the change figure.
+Loading = named skeleton or a short inline message. Empty = an explanation
+of missing coverage, results or configuration. Error = reason, time and a
+retry control for recoverable failures. Stale = muted last-good values with
+their original timestamps and a separate “Stale since” time. Date and label
+independently refreshed rows individually. Put the provider’s delay beside
+the price, in the same size as the change figure. Use “Delayed · lag varies”
+when the lag is unknown, and “End of day” for Stooq.
 
 ## Don'ts
 

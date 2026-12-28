@@ -70,10 +70,14 @@ test("filings work without prices; discrete quarters and formulas are keyboard a
     const clipped = await statements.locator("th, td").evaluateAll(cells =>
       cells.filter(c => c.scrollWidth > c.clientWidth + 1).map(c => c.textContent));
     expect(clipped).toEqual([]);
-    await statements.getByRole("button", { name: "Older" }).tap();
+    const older = statements.getByRole("button", { name: "Older" });
+    const newer = statements.getByRole("button", { name: "Newer" });
+    await older.press("Enter");
     await expect(statements).toContainText("FY 2020");
-    await statements.getByRole("button", { name: "Newer" }).tap();
+    await expect(newer).toBeFocused();
+    await newer.press("Enter");
     await expect(statements).toContainText("FY 2025");
+    await expect(older).toBeFocused();
   }
   const quarterly = statements.getByRole("button", { name: "Quarterly" });
   if (isMobile) await quarterly.tap();
@@ -168,7 +172,10 @@ test("live EDGAR statements, quarterly history and all formulas", async ({ page,
   for (const ticker of ["AAPL", "MSFT", "KO"]) {
     const response = page.waitForResponse(res => res.url().endsWith(`/api/fundamentals/${ticker}`));
     await page.goto(`/?cmd=${ticker}`);
-    const facts: Schema["CompanyFacts"] = (await (await response).json()).data;
+    const snapshot = await response;
+    expect(snapshot.status(), `${ticker} fundamentals`).toBe(200);
+    const facts: Schema["CompanyFacts"] = (await snapshot.json()).data;
+    expect(facts.quote, `${ticker} valuation: ${facts.valuationNote ?? "quote missing"}`).toBeTruthy();
     await expect(statements).toHaveAttribute("data-status", "ok", { timeout: 25000 });
     await expect(statements.locator("header")).toContainText("SEC EDGAR");
     await expect(statements.locator("header time").first()).toHaveAttribute("datetime", facts.asOf);
