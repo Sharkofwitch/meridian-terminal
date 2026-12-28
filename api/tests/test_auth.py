@@ -103,6 +103,7 @@ def test_edge_rate_limit_is_per_ip(
         assert 0 < int(blocked.headers["Retry-After"]) <= 60
         body = blocked.json()
         assert body["error"]["code"] == "too_many_requests"
+        assert body["error"]["message"] == "Too many requests."
         assert body["error"]["retryAfter"] == int(blocked.headers["Retry-After"])
         assert body["source"] == "Meridian API"
         assert datetime.fromisoformat(body["asOf"]).tzinfo is not None
@@ -196,12 +197,7 @@ def test_coarse_limit_runs_before_auth_and_covers_health(
             assert client.get("/openapi.json").status_code == 401
         for path, headers in (("/health", {}), ("/openapi.json", KEY)):
             blocked = client.get(path, headers=headers)
-            assert_error(
-                blocked,
-                429,
-                "too_many_requests",
-                "Too many requests. Try again later.",
-            )
+            assert_error(blocked, 429, "too_many_requests", "Too many requests.")
             assert 0 < int(blocked.headers["Retry-After"]) <= 60
             assert blocked.json()["error"]["retryAfter"] == int(
                 blocked.headers["Retry-After"]

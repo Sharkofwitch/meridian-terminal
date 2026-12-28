@@ -128,7 +128,8 @@ class Macro:
         # A cold dashboard shares one queue for observations and calendars.
         # Leave seven seconds of the proxy deadline for the Treasury fallback.
         self.fred = Limit("FRED", 0.5, now, timeout=12)
-        self.ecb = Limit("ECB", 1, now)
+        # The ECB CSV runs alongside FRED and needs no fallback window.
+        self.ecb = Limit("ECB", 1, now, timeout=12)
         self.treasury = Limit("U.S. Treasury", 1, now)
         self.data = Cache(path, MarketResponse[Observations], now)
         self.calendars = Cache(path, MarketResponse[ReleaseCalendar], now)

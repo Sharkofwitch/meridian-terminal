@@ -70,8 +70,13 @@ def test_official_ecb_and_treasury_samples(monkeypatch: pytest.MonkeyPatch) -> N
         if url.startswith("https://data-api.ecb.europa.eu/"):
             assert "FM/D.U2.EUR.4F.KR.DFR.LEV" in url
             assert "format=csvdata" in url and "detail=dataonly" in url
+            # A five-year CSV can take over seven seconds to start returning.
+            if timeout < 8:
+                raise TimeoutError
+            assert timeout < 12
             return BytesIO((FIXTURES / "ecb.csv").read_bytes())
         assert "home.treasury.gov" in url and "type=daily_treasury_yield_curve" in url
+        assert 0 < timeout <= 5
         return BytesIO((FIXTURES / "treasury.csv").read_bytes())
 
     monkeypatch.setattr("meridian.providers.macro.urlopen", open_fixture)

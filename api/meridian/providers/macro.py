@@ -33,8 +33,9 @@ TENORS = {
 
 
 def _read(source: str, url: str) -> str:
+    timeout = 10 if source == "ECB" else 5
     try:
-        with urlopen(url, timeout=5, context=TLS) as response:
+        with urlopen(url, timeout=timeout, context=TLS) as response:
             body: bytes = response.read(2_000_001)
             if len(body) > 2_000_000:
                 raise SourceError(source, "Response too large.", 502)

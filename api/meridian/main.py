@@ -121,7 +121,7 @@ async def protect(
     coarse: EdgeLimiter = request.app.state.coarse_limiter
     wait = coarse.check(address)
     if wait:
-        return edge_error(429, "Too many requests. Try again later.", wait)
+        return edge_error(429, "Too many requests.", wait)
     if request.url.path != "/health":
         if not expected:
             return edge_error(503, "API_SHARED_SECRET is not configured.")
@@ -130,7 +130,7 @@ async def protect(
         limiter: EdgeLimiter = request.app.state.limiter
         wait = limiter.check(address)
         if wait:
-            return edge_error(429, "Too many requests. Try again later.", wait)
+            return edge_error(429, "Too many requests.", wait)
     return await call_next(request)
 
 
