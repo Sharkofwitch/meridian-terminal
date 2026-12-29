@@ -123,7 +123,7 @@ dt { min-width: 98px; }
 }
 .action:hover { background: var(--sage-deep); color: var(--paper-raised); }
 .panel-body > [role=alert] + .action { margin-top: 10px; }
-.function-row { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; padding: 13px 10px; }
+.function-row { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; padding: 13px 10px; scroll-margin-bottom: 4px; }
 .function-row code, .function-row span:last-child { color: var(--sage-deep); }
 .function-row + .function-row, dl > div + div { border-top: 1px solid var(--line); }
 .panel[data-status=stale] :is(.panel-body, .quote-line) { color: var(--ink-muted); filter: grayscale(.85); }

@@ -129,6 +129,7 @@
   .name a { padding-block: 3px; }
 }
 @media (max-width: 375px) {
+  .range { font-size: 20px; }
   .filters { width: 100%; justify-content: space-between; }
   .filters button { font-size: 12px; padding-inline: 3px; min-width: 24px; }
 }
