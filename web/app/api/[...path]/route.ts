@@ -16,7 +16,8 @@ function clientIp(request: Request) {
 }
 
 function allowed(path: string) {
-  if (["/api/health", "/api/quotes", "/api/bars", "/api/search", "/api/news", "/api/sentiment", "/api/screener"].includes(path)) return true;
+  if (["/api/health", "/api/quotes", "/api/bars", "/api/search", "/api/news", "/api/sentiment",
+    "/api/screener", "/api/calendar", "/api/earnings"].includes(path)) return true;
   if (/^\/api\/macro\/(?:dashboard|[A-Z][A-Z0-9]{0,11})$/.test(path)) return true;
   const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
   try {

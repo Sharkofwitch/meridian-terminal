@@ -317,10 +317,79 @@ interface, with the free path still working when the key is absent.
 
 ## 9. Calendars
 
-Earnings dates (yfinance / Nasdaq calendar), economic releases (FRED
-release calendar), central-bank meetings (Fed/ECB published dates, curated
-JSON in-repo, updated per year). Countdown + "what moved last time" beats
-a bare date list.
+### Earnings
+
+`GET /earnings?symbols=AAPL,MSFT` accepts up to ten distinct normalized
+symbols and returns one reading or error per symbol in request order.
+The calendar checks the union of the local watchlist and the fixed
+[screener sample](#screener-coverage-and-calculations), in serial groups
+of five. Only the symbols go to the API. Unsent batches wait while the
+tab is hidden.
+
+Each cold lookup reads one [Yahoo Finance earnings page](https://finance.yahoo.com/calendar/earnings?symbol=AAPL)
+through the pinned yfinance transport (`YfData.get`, eight rows). The
+rendered table rounds times to hours and drops session and estimate
+flags. The embedded `SP_EARNINGS` document supplies these fields and the
+source offset. The adapter checks the document, column IDs, row shape,
+ticker and timestamp. It bypasses the helper's undated page cache.
+This is an unofficial format and the client interface is internal to
+yfinance. A page change can break coverage. Personal use only.
+
+- Unreported dates carry Yahoo's `dateisestimate` flag. “Scheduled”
+  means Yahoo did not flag an estimate; issuer confirmation is unknown.
+  `BMO` and `AMC` mean before open and after close. `≈` marks the feed's
+  session reference time, which can differ from publication. `TAS`
+  carries a time; `TNS` and unrecognised timing codes keep the original
+  local date only. Missing timing or estimate flags stay unknown.
+  An older report can lack actual EPS. The adapter excludes expired
+  entries at lookup, collapses duplicate events and rejects conflicting
+  details for the same timestamp.
+- The previous EPS surprise is Yahoo's `epssurprisepct`, rounded to two
+  decimal places for display alongside the source-local report date. Only
+  the latest past row with a reported EPS qualifies. Missing percentages
+  stay blank. Zero is valid. Forward EPS estimates and macro forecasts
+  are omitted.
+- A valid page may have no earnings, particularly for funds, indices
+  and non-US listings. There is no extrapolation from past quarters.
+  SQLite stores successful results, including empty ones, per symbol for
+  six hours. `asOf` is lookup time. The existing [Yahoo queue](#request-limits-for-prices-and-search)
+  also serves quotes, bars, search and screening: 350 ms between starts,
+  two slots, four-second request timeout, seven seconds including queue
+  time, one transient retry, 60-second rate-limit cooldown.
+
+### Economic releases
+
+`GET /calendar` returns the screener universe and four release schedules.
+Each curated schedule's `asOf` is its review date (28 December 2026).
+Review the source pages annually and whenever a timetable changes:
+
+- The [Fed and ECB decision dates](#5-ecb--federal-reserve--euro-rates-and-calendars)
+  use [14:00 New York](https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm)
+  and [14:15 Frankfurt](https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html).
+  They mark policy statements. Press conferences and rate effective
+  dates can differ.
+- [`bls.json`](../api/meridian/bls.json) records the 2027 US
+  [CPI](https://www.bls.gov/schedule/news_release/cpi.htm) and
+  [Employment Situation](https://www.bls.gov/schedule/news_release/empsit.htm)
+  publication dates at [08:30 New York time](https://www.bls.gov/about-bls/dissemination.htm).
+  These are published dates, including exceptions to regular patterns.
+  Without `FRED_API_KEY`, all four schedules work locally.
+- When configured, `FRED` release IDs `10` and `50` share the six-hour
+  SQLite cache, in-flight jobs and budget of `MACRO`. FRED dates take
+  precedence; only matching BLS dates receive a clock time. FRED's
+  `asOf` is the calendar lookup time. If FRED has no usable dates left,
+  the calendar falls back to the dated BLS schedule and explains why.
+  The UI flags exhausted schedules.
+
+Both endpoints support `wait=true`. Expired readings keep the last
+successful data, its original timestamp and a separate stale-since time.
+The browser joins a pending refresh once. Failed readings retry after
+a minute or a longer reported cooldown; the provider's cooldown also
+applies to manual retries. Filters and countdowns run locally. Exact
+times leave the list after the scheduled minute; session markers and
+dates with no time stay through the displayed day. The calendar uses
+14 civil days in `Europe/Berlin`, including today. A date without a
+time stays on its source day.
 
 ## Provider contract (every source)
 

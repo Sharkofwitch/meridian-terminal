@@ -10,6 +10,7 @@ type Responses = {
   bars: Schema["MarketResponse_History_"];
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
   screener: Schema["MarketResponse_ScreenerSnapshot_"];
+  calendar: Schema["MarketResponse_CalendarSnapshot_"];
   macro: Schema["MarketResponse_MacroDashboard_"];
   news: Schema["MarketResponse_NewsSnapshot_"];
   search: Schema["MarketResponse_SearchResults_"];
@@ -73,7 +74,8 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if (!response.ok || !body.data) throw new Error();
         const { data, source, asOf, expiresAt, stale, refreshing, reason } = body;
         // Multi-source tables date stale readings in their own rows.
-        if (stale && kind !== "macro" && kind !== "screener") {
+        const snapshot = kind === "screener" || kind === "calendar";
+        if (stale && kind !== "macro" && !snapshot) {
           show({ status: "stale", data, source, asOf, staleSince: expiresAt,
             reason: reason ?? "Refresh unavailable.", retry: refreshing ? undefined : retry });
         } else {
@@ -82,7 +84,7 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if (refreshing && !wait) return void read(true);
         // A stale RSS timestamp can predate a new batch of local scores.
         const scoring = "tone" in data && data.tone.status === "pending";
-        due = stale && kind !== "screener" ? Date.now() + (scoring ? 3000 : 60000) : Date.parse(expiresAt);
+        due = stale && !snapshot ? Date.now() + (scoring ? 3000 : 60000) : Date.parse(expiresAt);
         timer = setTimeout(onVisible, Math.max(1000, due - Date.now() + 100));
       } catch {
         if (!controller.signal.aborted) fail({

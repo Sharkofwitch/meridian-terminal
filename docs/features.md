@@ -90,9 +90,21 @@ universe, delay, source, price date and filing basis, including stale or
 failed inputs even if filters hide the affected rows. No recommendations.
 
 ### F9 Earnings & calendar
-Source: yfinance earnings dates, FRED release calendar, curated Fed/ECB
-dates. Criterion: next-14-days view, watchlist earnings highlighted,
-countdowns, past EPS surprise where available.
+Source: [Yahoo earnings via yfinance, FRED releases and curated Fed,
+ECB and BLS schedules](data-sources.md#9-calendars). `CAL` or `g c` opens
+today and the next 13 Berlin dates. Criterion: show upcoming earnings
+for the local watchlist and screener, marking watched tickers once,
+alongside rate decisions, US CPI and the US employment situation.
+Filter by earnings, watchlist, screener or macro without a fetch. Link
+tickers to their security pages. Keep the original time and zone beside
+Berlin time. Preserve date-only entries, before-open and after-close
+markers, and distinguish estimated dates. Show a quiet countdown and
+the previous reported EPS surprise with its date where supplied.
+
+Expose source, check time, delay, expired coverage and per-source failures,
+including on an empty or filtered list. Missing watchlist storage, an
+absent FRED key or one failed ticker leaves other schedules usable.
+Test Berlin midnight, daylight saving gaps and refresh while open.
 
 ### F10 Portfolio view (display only)
 Source: user-entered positions, local storage. Criterion: value, day/total

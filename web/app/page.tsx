@@ -1,4 +1,5 @@
 import Link from "./WorkspaceLink";
+import { Calendar } from "./Calendar";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Macro } from "./Macro";
 import { News } from "./News";
@@ -90,6 +91,7 @@ export default async function Page(props: PageProps<"/">) {
         )}
         {watch && <Watchlist />}
         {code === "SCREEN" && <Screener />}
+        {code === "CAL" && <Calendar />}
         {macro && <Macro />}
         {code === "NEWS" && <News symbol={"symbol" in command ? command.symbol : undefined} />}
         {help && links}

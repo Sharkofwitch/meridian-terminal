@@ -4,11 +4,12 @@ import argparse
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import urlopen
+from zoneinfo import ZoneInfo
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--live", action="store_true", help="contact external providers")
@@ -18,6 +19,9 @@ parser.add_argument(
 parser.add_argument("--live-news", action="store_true", help="probe only the RSS feeds")
 parser.add_argument(
     "--live-screener", action="store_true", help="check the curated US stock snapshot"
+)
+parser.add_argument(
+    "--live-calendar", action="store_true", help="check schedules and Yahoo earnings"
 )
 base = os.environ.get("BASE_URL", "http://127.0.0.1:3000")
 args = parser.parse_args()
@@ -39,6 +43,9 @@ for path, status, source in (
     ("/api/sentiment?symbol=!bad", 422, "Meridian API"),
     ("/api/screener?wait=invalid", 422, "Meridian API"),
     ("/api/screener/AAPL", 404, "Meridian web"),
+    ("/api/calendar?wait=invalid", 422, "Meridian API"),
+    ("/api/earnings?symbols=!", 422, "Meridian API"),
+    ("/api/earnings/AAPL", 404, "Meridian web"),
 ):
     try:
         urlopen(base + path, timeout=8)
@@ -52,8 +59,59 @@ for path, status, source in (
     else:
         raise AssertionError(f"Unexpected success: {path}")
 
-if args.live or args.live_macro or args.live_screener:
+if args.live or args.live_macro or args.live_screener or args.live_calendar:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
+
+if args.live or args.live_calendar:
+    from meridian.screener import UNIVERSE
+
+    with urlopen(base + "/api/calendar?wait=true", timeout=22) as response:
+        body = json.load(response)
+        assert body["source"] and body["asOf"] and not body["stale"]
+        assert tuple(body["data"]["universe"]) == UNIVERSE
+        schedules = body["data"]["schedules"]
+        assert len(schedules) == 4
+        for schedule in schedules:
+            assert schedule["source"] and schedule["asOf"] and schedule["zone"]
+            assert schedule["dates"] == sorted(set(schedule["dates"]))
+        print(
+            f"/api/calendar {response.status} · {body['asOf']} · {len(schedules)} schedules"
+        )
+
+    berlin = ZoneInfo("Europe/Berlin")
+    now = datetime.now(berlin).replace(second=0, microsecond=0)
+    covered = in_window = estimates = previous = 0
+    for offset in range(0, len(UNIVERSE), 5):
+        symbols = UNIVERSE[offset : offset + 5]
+        path = "/api/earnings?wait=true&symbols=" + ",".join(symbols)
+        with urlopen(base + path, timeout=22) as response:
+            body = json.load(response)
+        assert body["source"] and body["asOf"] and not body["stale"]
+        for symbol, row in zip(symbols, body["data"], strict=True):
+            assert row["source"] and row["asOf"]
+            if "error" in row:
+                print(f"{symbol} · {row['source']} · {row['error']['code']}")
+                continue
+            data = row["data"]
+            assert data["symbol"] == symbol
+            assert data["source"] == row["source"] and data["asOf"] == row["asOf"]
+            previous += data["previous"] is not None
+            for event in data["events"]:
+                at = datetime.fromisoformat(event["at"])
+                assert event["zone"] and (len(event["at"]) == 10 or at.tzinfo)
+                if at.tzinfo and not event["session"] and at < now:
+                    continue
+                day = at.astimezone(berlin).date() if at.tzinfo else at.date()
+                if day >= now.date():
+                    covered += 1
+                    in_window += day < now.date() + timedelta(days=14)
+                    estimates += event["estimated"] is True
+                    break
+    print(
+        f"/api/earnings · {body['asOf']} · {covered}/{len(UNIVERSE)} dated "
+        f"({estimates} estimated) · {in_window} in 14 days · {previous} previous EPS surprises"
+    )
+    assert covered, "No upcoming earnings dates in the sample"
 
 if args.live or args.live_screener:
     from meridian.screener import UNIVERSE

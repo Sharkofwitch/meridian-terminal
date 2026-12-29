@@ -202,6 +202,16 @@ class Macro:
             reason=backup.reason,
         ), "FRED unavailable · Treasury fallback."
 
+    async def releases(
+        self, release: int, wait: bool
+    ) -> MarketResponse[ReleaseCalendar]:
+        return await self.calendars.get(
+            f"macro:release:{release}",
+            TTL,
+            lambda: self.fred.call(lambda: self.provider.releases(release, self.now())),
+            wait,
+        )
+
     async def _release(
         self, code: str, wait: bool
     ) -> tuple[date | None, str | None, datetime, bool]:
@@ -220,14 +230,7 @@ class Macro:
             dates = DECISIONS[code]
         else:
             try:
-                calendar = await self.calendars.get(
-                    f"macro:release:{release}",
-                    TTL,
-                    lambda: self.fred.call(
-                        lambda: self.provider.releases(release, now)
-                    ),
-                    wait,
-                )
+                calendar = await self.releases(release, wait)
             except SourceError:
                 return (
                     None,

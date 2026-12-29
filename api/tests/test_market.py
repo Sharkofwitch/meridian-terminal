@@ -10,6 +10,7 @@ from meridian.main import app
 from meridian.market import Market
 from meridian.models import (
     Bar,
+    Earnings,
     History,
     MarketResponse,
     Quote,
@@ -54,6 +55,9 @@ class FixtureSource:
 
     def screen(self, symbol: str) -> ScreenQuote:
         raise AssertionError("Ordinary market lookups must not start a screen.")
+
+    def earnings(self, symbol: str, now: datetime) -> Earnings:
+        raise AssertionError("Ordinary market lookups must not fetch earnings.")
 
     def prices(self, symbol: str, window: Window) -> History:
         self.calls.append((symbol, window))

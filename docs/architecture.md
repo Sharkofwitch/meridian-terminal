@@ -54,6 +54,9 @@ ScreenQuote  Quote + { dividendYield?, fromHigh?, fromLow?, rsi?, splitsFrom?, l
 ScreenFacts  { fiscalEnd, marketCap?, pe?, netMargin?, revenueCagr?, netDebtEbitda?, valuationNote? }
 ScreenRow    { symbol, market: MarketResponse<ScreenQuote> | Failure, facts: MarketResponse<ScreenFacts> | Failure }
 ScreenerSnapshot { rows: ScreenRow[] }
+Earnings     { symbol, events[{ at, zone, session?, estimated? }], previous?: { day, surprisePct }, source, asOf }
+ReleaseSchedule { title, zone, dates[], source, asOf, staleSince?, note? }
+CalendarSnapshot { universe[], schedules: ReleaseSchedule[] }
 PanelState   { status: ok | stale | error | empty, data?, asOf?, reason? }
 ```
 
@@ -67,6 +70,7 @@ stale/error/empty are designed states, not exceptions.
 | --- | --- | --- | --- |
 | Yahoo quotes | on view + refresh while visible | 60 s | show last, dim, "stale since …" |
 | Screener market metrics | on view + refresh while visible | 15 min per batch | date and dim affected rows; retain independent filings |
+| Earnings dates and previous EPS surprise | on calendar view and expiry | 6 h per ticker | dim affected tickers, keep the last dated result |
 | Intraday bars | on view | 5 min | same |
 | Daily bars / history | on view | 12 h | same |
 | Stooq daily prices and quotes | on fallback | 12 h | same |
@@ -164,6 +168,16 @@ If neither source has any usable rows the API returns `503` with a retry
 time. A lost API connection leaves the last snapshot visible as stale.
 Filtering and sorting stay in the current view.
 
+Slice 8 assembles `/calendar` from the fixed screener universe, curated
+release schedules and optional FRED calendars shared with `MACRO`.
+The browser merges this snapshot with `/earnings` batches. It gives
+watchlist symbols priority, deduplicates overlaps and retains membership
+locally. A cold watchlist of 50 plus ten other screener symbols takes
+12 successive five-symbol requests. The two endpoints share the
+existing timestamp, error and `wait` conventions. The browser checks the
+Berlin date and countdown each minute and when the page becomes visible.
+See [calendar sources and precision](data-sources.md#9-calendars).
+
 ## API surface (data service, v1)
 
 ```text
@@ -173,6 +187,8 @@ GET /bars/{symbol}?range=1y&interval=1d
                                GET /bars?symbols=AAPL,MSFT&range=1m
 GET /fundamentals/{symbol}     statements + computed ratios
 GET /screener                  fixed US universe, optional ?wait=true
+GET /calendar                  screener universe and release schedules
+GET /earnings?symbols=AAPL,MSFT
 GET /macro/{series_id}         GET /macro/dashboard   (curated set)
 GET /news?symbol=NVDA          GET /news?topic=market  (also rates)
 GET /sentiment?symbol=NVDA     same headlines, scores and distribution
@@ -187,7 +203,7 @@ its client types from it. No hand-maintained duplicate types.
 The browser uses the `/api` prefix. Its proxy allows only `/health`,
 `/quote/{symbol}`, `/quotes`, `/bars/{symbol}`, `/bars`, `/search`,
 `/fundamentals/{symbol}`, `/macro/dashboard`, `/macro/{series_id}`,
-`/news`, `/sentiment` and `/screener`.
+`/news`, `/sentiment`, `/screener`, `/calendar` and `/earnings`.
 It rejects other paths locally with 404,
 including `/openapi.json`; access the schema directly on the data
 service with the shared-key header. Market responses add `expiresAt`,

@@ -74,7 +74,15 @@ defect list from exercised paths is empty or explicitly accepted.
    observation and filing dates stay visible. Exercise empty results,
    partial coverage, expiry, outage and recovery, including keyboard
    navigation and a 320 px viewport. Check coverage on the live sources.
-8. Earnings & calendar (F9).
+8. Earnings & calendar (F9). `CAL` or `g c` opens a rolling 14-day list
+   for watchlist and screener earnings, Fed and ECB decisions, US CPI
+   and employment releases.
+   **Done when:** events sort by Berlin day and time with original zones,
+   session markers, estimates, countdowns and prior EPS surprises where
+   available. Check [F9](features.md#f9-earnings--calendar) filters,
+   keyboard navigation, empty and stale data, partial outages, recovery
+   and US/EU clock changes. Verify live coverage and both themes on
+   desktop and phone, including 320 px.
 9. Portfolio view, display only (F10).
 10. Filings reader + insider table (F11).
 11. Comparison & export (F12).

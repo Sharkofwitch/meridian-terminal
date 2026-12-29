@@ -87,7 +87,8 @@ The homelab API deployment behind Cloudflare Tunnel is documented in
 and Enter. A function takes precedence over a ticker: `DASH` opens the
 dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
 Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
-`s`, `m`, `n` or `h` for dashboard, watchlist, screener, macro, headlines or help.
+`s`, `m`, `c`, `n` or `h` for dashboard, watchlist, screener, macro,
+calendar, headlines or help.
 Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
 The **session strip** shows regular Monday–Friday hours (Tokyo
@@ -141,6 +142,16 @@ separate end-of-day yield curve uses six maturities from a single
 Treasury publication. Missing readings leave gaps. Data refreshes every
 six hours; a failed refresh marks the affected reading stale with its
 original date and a retry control. See [sources, units and calendars](docs/data-sources.md#4-fred--macro-series).
+
+`CAL` or `g c` opens the **calendar** for today and the next 13 days in
+Europe/Berlin. Filter locally by earnings, watchlist, screener or macro.
+Select a ticker to open its security page (`$CAL` for the listing).
+Times include the original zone. `≈` marks a before-open or after-close
+session with no precise publication time. Estimated dates are labelled.
+**Sources and coverage** lists each next known date, even beyond the
+window. Fed, ECB, US CPI and employment schedules work without an API
+key. A configured FRED key refreshes the US release dates. See
+[calendar coverage and expiry](docs/data-sources.md#9-calendars).
 
 Use `1`–`7` for **1D, 1W, 1M, 6M, 1Y, 5Y, MAX**. Toggle SMA 50/200,
 EMA 20, RSI 14 and MACD with the buttons. Hover or tap a candle to see
@@ -234,6 +245,9 @@ LIVE_MARKET=1 pnpm --dir web test tests/market.spec.ts --project=desktop --grep 
 LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts --project=desktop --grep 'live '
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-screener
 LIVE_SCREENER=1 pnpm --dir web test tests/screener.spec.ts --project=desktop --grep 'live '
+# Calendar and Yahoo earnings; no key required:
+uv run --project api --locked python scripts/smoke.py --live-calendar
+LIVE_CALENDAR=1 pnpm --dir web test tests/calendar.spec.ts --project=desktop --grep 'live '
 # Macro probes only: ECB and Treasury, plus FRED when configured.
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-macro
 # With FRED_API_KEY configured on the API:
@@ -253,6 +267,9 @@ exercises the histories and formulas for the three example issuers and
 the coverage state for `SAP.DE`. `--live` includes the screener and macro
 probes. `--live-screener` reports coverage per metric without printing
 prices. `LIVE_SCREENER` checks the same universe and applies a P/E filter.
+`--live-calendar` (included in `--live`) counts schedules, upcoming earnings
+dates, estimates and past EPS surprises. `LIVE_CALENDAR` opens the calendar
+with a sample watchlist and checks coverage and the watchlist filter.
 `--live-macro` checks the public ECB and Treasury sources directly.
 With a key in `.env`, it also checks FRED and all rows through the proxy.
 `LIVE_FRED` exercises the configured browser view. `--live` also includes
