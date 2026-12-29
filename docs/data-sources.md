@@ -344,10 +344,11 @@ yfinance. A page change can break coverage. Personal use only.
   An older report can lack actual EPS. The adapter excludes expired
   entries at lookup, collapses duplicate events and rejects conflicting
   details for the same timestamp.
-- The previous EPS surprise is Yahoo's `epssurprisepct` displayed as
-  supplied, with the source-local report date. Only the latest past row with a
-  reported EPS qualifies. An absent percentage stays absent. Zero is
-  valid. Forward EPS estimates and macro forecasts are omitted.
+- The previous EPS surprise is Yahoo's `epssurprisepct`, rounded to two
+  decimal places for display alongside the source-local report date. Only
+  the latest past row with a reported EPS qualifies. Missing percentages
+  stay blank. Zero is valid. Forward EPS estimates and macro forecasts
+  are omitted.
 - A valid page may have no earnings, particularly for funds, indices
   and non-US listings. There is no extrapolation from past quarters.
   SQLite stores successful results, including empty ones, per symbol for

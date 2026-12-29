@@ -93,11 +93,13 @@ function Coverage({ schedules, next }: { schedules: Schedule[]; next: Map<Schedu
     {missing.length > 0 && <p className={styles.note}>
       No earnings date published: {missing.map(s => s.title).join(", ")}.
     </p>}
-    {gaps.length > 0 && <div className={styles.gaps} role="status">
+    {gaps.length > 0 && <div className={styles.gaps}>
       {gaps.map(s =>
         <p key={s.title}>
-          <strong>{s.title}</strong> · {s.source} · {stamp(s.asOf)} · {s.staleSince && `Stale since ${stamp(s.staleSince)}. `}
-          {s.note} {!s.earnings && !next.has(s) && "No future date published."}
+          <span role="status">
+            <strong>{s.title}</strong> · {s.source} · {stamp(s.asOf)} · {s.staleSince && `Stale since ${stamp(s.staleSince)}. `}
+            {s.note} {!s.earnings && !next.has(s) && "No future date published."}
+          </span>
           {s.retry && <button className="retry-link" aria-label={`Retry ${s.title}`} onClick={s.retry}>Retry</button>}
         </p>)}
     </div>}

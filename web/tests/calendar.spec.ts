@@ -38,7 +38,7 @@ function earnings(symbol: string): Schema["MarketResponse_Earnings_"] {
   return { ...reading, data: {
     symbol, source: reading.source, asOf: reading.asOf,
     events: dates[symbol] ? [dates[symbol]] : [],
-    previous: symbol === "ALFA" ? { day: "2026-12-15", surprisePct: 2.45 } : null,
+    previous: symbol === "ALFA" ? { day: "2026-12-15", surprisePct: 2.454 } : null,
   } };
 }
 
@@ -142,7 +142,9 @@ test("320 px: g c, partial outage, stale readings, retry and dark theme", async 
   await page.keyboard.press("g");
   await page.keyboard.press("c");
   const panel = page.getByRole("region", { name: "Next 14 days" });
-  await expect(panel).toContainText(/BETA.*Rate limited.*84 s/);
+  const limited = panel.getByRole("status").filter({ hasText: "Rate limited." });
+  await expect(limited).toContainText(/BETA.*Rate limited.*84 s/);
+  await expect(limited).not.toContainText(/ALFA|Schedule offline|Retry/);
   await expect(panel).toContainText(/Stale since.*12:55 UTC.*Source offline/);
   await expect(panel).toContainText(/Stale since.*12:45 UTC.*Schedule offline/);
   await capture(page, info, "calendar-320-light");
