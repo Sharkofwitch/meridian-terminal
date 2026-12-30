@@ -26,6 +26,11 @@ parser.add_argument(
     "--live-compare", action="store_true", help="compare two histories and their CSV"
 )
 parser.add_argument(
+    "--live-filings",
+    action="store_true",
+    help="check five SEC forms and reading blocks",
+)
+parser.add_argument(
     "--live-calendar", action="store_true", help="check schedules and Yahoo earnings"
 )
 base = os.environ.get("BASE_URL", "http://127.0.0.1:3000")
@@ -43,6 +48,9 @@ for path, status, source in (
     ("/api/bars/AAPL?range=invalid", 422, "Meridian API"),
     ("/api/openapi.json", 404, "Meridian web"),
     ("/api/fundamentals/SAP.DE", 404, "SEC EDGAR"),
+    ("/api/filings/SAP.DE", 404, "SEC EDGAR"),
+    ("/api/filings/AAPL?form=invalid", 422, "Meridian API"),
+    ("/api/filing/AAPL/report.htm", 404, "Meridian web"),
     ("/api/macro/UNKNOWN", 404, "Meridian API"),
     ("/api/news?topic=unknown", 422, "Meridian API"),
     ("/api/sentiment?symbol=!bad", 422, "Meridian API"),
@@ -214,6 +222,34 @@ if args.live or args.live_compare:
             f"/api/compare{query} · {body['asOf']} · {len(left)} shared dates · "
             f"{len(records)} CSV records · both series match"
         )
+
+if args.live_filings:
+    for form in ("10-K", "10-Q", "8-K", "DEF 14A", "4"):
+        path = "/api/filings/AAPL?wait=true&form=" + form.replace(" ", "%20")
+        with urlopen(base + path, timeout=22) as response:
+            body = json.load(response)
+            assert body["source"] == "SEC EDGAR" and body["asOf"] and not body["stale"]
+            filings = body["data"]["items"]
+            assert 0 < len(filings) <= body["data"]["limit"] == 25
+            assert all(item["form"] == form for item in filings)
+            dates = [item["filed"] for item in filings]
+            assert dates == sorted(dates, reverse=True)
+            first = filings[0]
+            assert first["url"].startswith("https://www.sec.gov/Archives/edgar/data/")
+        path = f"/api/filing/AAPL/{first['accession']}?wait=true"
+        with urlopen(base + path, timeout=22) as response:
+            body = json.load(response)
+            assert body["source"] == "SEC EDGAR" and body["asOf"] and not body["stale"]
+            doc = body["data"]
+            assert doc["filing"] == first
+            kinds = [block["kind"] for block in doc["blocks"]]
+            assert kinds and ("table" in kinds or "paragraph" in kinds)
+            assert set(kinds) <= {"table", "heading", "paragraph"}
+            print(
+                f"AAPL · {form} · {len(filings)} filings · {body['asOf']} · "
+                f"{len(kinds)} blocks · {kinds.count('table')} tables · "
+                f"truncated: {doc['truncated']}"
+            )
 
 if args.live or args.live_news:
     for query in ("topic=market", "symbol=NVDA"):

@@ -139,6 +139,12 @@ them cannot obscure their controls when the browser skips the blur.
   daily chart and a three-column metrics table. Use solid sage and dashed
   ink in the plot and legend. Keep the date, index units and starting
   basis visible. Stack chart, table and dated sources on a phone.
+- **Filings:** mark the selected row in the list beside the reader on a wide
+  screen. Put the reader first on a phone and return focus to the row
+  on close. Let readers jump to headings and keep the return button and
+  original link available as they scroll. Use serif section headings, tabular
+  figures and a local scroll area for wide original tables. Show the
+  source, check time, delay and original link above the reading text.
 - **Calendar:** group the next 14 Berlin dates by day with quiet
   countdowns, the original time and zone, and dated sources. A sage
   watchlist label marks earnings. `≈` identifies an approximate session
@@ -162,6 +168,7 @@ them cannot obscure their controls when the browser skips the blur.
 | `AAPL` / `$DASH` / `NEWS NVDA` | security / ticker sharing a function code / ticker headlines |
 | `g d` / `g w` / `g p` / `g s` / `g m` / `g c` / `g n` / `g h` | `DASH` / `WATCH` / `PORT` / `SCREEN` / `MACRO` / `CAL` / `NEWS` / `HELP` |
 | `g v` | `COMP` (versus); `g c` stays with `CAL` |
+| `g f` / `FILE MSFT` | SEC filings for the current security (default AAPL) / a specified ticker |
 | `e` | Export CSV on `WATCH`, `SCREEN`, `COMP` or privately enabled `PORT` |
 | `1`–`7` on a security page | 1D, 1W, 1M, 6M, 1Y, 5Y, MAX |
 | `←` / `→`, Home / End on the plot | adjacent observations, first / latest observation |

@@ -4,18 +4,39 @@ import os
 import re
 from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, get_args
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, Field, FiniteFloat
 
-from ..models import Filings, Statement, TickerIndex
+from ..models import (
+    FILING_LIMIT,
+    Filing,
+    FilingDocument,
+    FilingForm,
+    Filings,
+    Statement,
+    Submissions,
+    TickerIndex,
+)
 from . import SourceError
+from .filing_text import DOCUMENT_BYTES, reading_blocks
 
 SOURCE = "SEC EDGAR"
 TICKERS = "https://www.sec.gov/files/company_tickers.json"
 FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
+SUBMISSIONS = "https://data.sec.gov/submissions/CIK{:010d}.json"
+ARCHIVE = "https://www.sec.gov/Archives/edgar/data/"
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    # Never send the SEC contact to another site or bypass the shared budget.
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+urlopen = build_opener(_NoRedirect).open
 
 
 def parse_tickers(data: object) -> TickerIndex:
@@ -277,10 +298,69 @@ def parse_facts(cik: int, data: dict[str, Any]) -> Filings:
     )
 
 
+def parse_submissions(cik: int, data: dict[str, Any]) -> Submissions:
+    if data["cik"] != f"{cik:010d}":
+        raise ValueError("Wrong submissions issuer")
+    rows = data["filings"]["recent"]
+    fields = ("form", "accessionNumber", "filingDate", "reportDate", "primaryDocument")
+    columns = [rows[field] for field in fields]
+    accepted = rows.get("acceptanceDateTime", [""] * len(columns[0]))
+    if not all(isinstance(column, list) for column in [*columns, accepted]):
+        raise TypeError("Invalid submissions columns")
+
+    candidates: list[tuple[str, Filing]] = []
+    omitted = 0
+    for form, accession, filed, report, document, at in zip(
+        *columns, accepted, strict=True
+    ):
+        if form not in get_args(FilingForm):
+            continue
+        try:
+            path = f"{ARCHIVE}{cik}/{accession.replace('-', '')}/"
+            # The Form 4 stylesheet path serves the SEC's rendered HTML.
+            readable = isinstance(document, str) and bool(
+                re.fullmatch(
+                    r"(?:[A-Za-z0-9][A-Za-z0-9._-]*\.html?|xslF345X[0-9]{2}/[A-Za-z0-9][A-Za-z0-9._-]*\.xml)",
+                    document,
+                    re.IGNORECASE | re.ASCII,
+                )
+            )
+            filing = Filing(
+                accession=accession,
+                form=form,
+                filed=date.fromisoformat(filed),
+                reportDate=None if report in ("", None) else date.fromisoformat(report),
+                url=path + (document if readable else f"{accession}-index.htm"),
+                readable=readable,
+            )
+        except (ValueError, TypeError, AttributeError):
+            omitted += 1
+            continue
+        candidates.append((at if isinstance(at, str) else "", filing))
+    if omitted and not candidates:
+        raise ValueError("No valid submissions")
+
+    # Keep enough rows for every filter, even when Form 4 dominates the feed.
+    candidates.sort(key=lambda pair: (pair[1].filed, pair[0]), reverse=True)
+    counts: Counter[str] = Counter()
+    items = []
+    for _, row in candidates:
+        counts[row.form] += 1
+        if counts[row.form] <= FILING_LIMIT:
+            items.append(row)
+    return Submissions(
+        name=data["name"],
+        items=items,
+        omitted=omitted,
+        asOf=datetime.now(UTC),
+        source=SOURCE,
+    )
+
+
 class Edgar:
     name = SOURCE
 
-    def _read(self, url: str) -> dict[str, Any]:
+    def _download(self, url: str, limit: int) -> bytes:
         agent = os.getenv("SEC_USER_AGENT", "").strip()
         if (
             not re.fullmatch(r"[ -~]+", agent)
@@ -300,7 +380,8 @@ class Edgar:
                     if response.headers.get("Content-Encoding") == "gzip"
                     else response
                 )
-                body = json.loads(stream.read(64 * 1024 * 1024))
+                content: bytes = stream.read(limit)
+                return content
         except HTTPError as exc:
             if exc.code == 429:
                 retry = exc.headers.get("Retry-After", "")
@@ -313,14 +394,21 @@ class Edgar:
                     SOURCE, "EDGAR denied access. Check SEC_USER_AGENT.", 503, 300
                 ) from exc
             if exc.code == 404 and url != TICKERS:
-                raise SourceError(
-                    SOURCE, "No EDGAR Company Facts for this issuer.", 404
-                ) from exc
+                if url.startswith(ARCHIVE):
+                    message = "EDGAR could not find this document."
+                elif url.startswith("https://data.sec.gov/submissions/"):
+                    message = "No EDGAR submissions for this issuer."
+                else:
+                    message = "No EDGAR Company Facts for this issuer."
+                raise SourceError(SOURCE, message, 404) from exc
             raise SourceError(
                 SOURCE,
                 f"EDGAR returned HTTP {exc.code}.",
                 503 if exc.code >= 500 else 502,
             ) from exc
+
+    def _read(self, url: str) -> dict[str, Any]:
+        body = json.loads(self._download(url, 64 * 1024 * 1024))
         if not isinstance(body, dict):
             raise TypeError("Invalid EDGAR response")
         return body
@@ -330,3 +418,29 @@ class Edgar:
 
     def facts(self, cik: int) -> Filings:
         return parse_facts(cik, self._read(FACTS.format(cik)))
+
+    def submissions(self, cik: int) -> Submissions:
+        return parse_submissions(cik, self._read(SUBMISSIONS.format(cik)))
+
+    def document(self, filing: Filing) -> FilingDocument:
+        body = self._download(filing.url, DOCUMENT_BYTES + 1)
+        if re.search(
+            rb"<title>\s*SEC\.gov\s*\|\s*Request Rate Threshold Exceeded",
+            body[:4096],
+            re.IGNORECASE,
+        ):
+            raise SourceError(SOURCE, "EDGAR rate limit reached.", 429, 60)
+        blocks, truncated = reading_blocks(body)
+        if not blocks:
+            raise SourceError(
+                SOURCE,
+                "No readable text in this document. Open the original on EDGAR.",
+                502,
+            )
+        return FilingDocument(
+            filing=filing,
+            blocks=blocks,
+            truncated=truncated,
+            source=SOURCE,
+            asOf=datetime.now(UTC),
+        )

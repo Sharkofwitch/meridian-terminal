@@ -118,9 +118,18 @@ stale inputs, missing prior closes, unavailable configuration and an
 empty file. No demo positions, editor, import UI or broker integration.
 
 ### F11 Filings reader
-Source: EDGAR submissions + full-text search. Criterion: recent filings
-per company (10-K/Q, 8-K, Form 4), insider buys/sells table, link to
-original document; 13F viewer labelled with its reporting lag.
+Slice 11: `FILE`, `FILE MSFT` or `g f` opens recent EDGAR submissions.
+Link from each watchlist row, screener row and security page. Show the
+newest 25 matches for all supported forms or one of 10-K, 10-Q, 8-K,
+DEF 14A and Form 4. Include accession, filing date, reported period
+when available and an EDGAR link. Keep list and document retrieval
+times, delay, stale reasons and recovery visible independently.
+
+On request, render the primary document as text, headings and tables.
+Label truncated previews and preserve the original link on failure.
+Exercise keyboard access, light and dark themes, narrow screens and
+live filings. Form 4 is a document only. Insider analysis, full-text
+search and a 13F viewer are outside this slice.
 
 ### F12 Comparison & export
 Slice 10: `COMP` (`g v`, for versus) compares exactly two tickers from

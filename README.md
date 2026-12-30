@@ -1,8 +1,8 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. Stage 2, slice 10 adds two-symbol comparisons
-and CSV downloads to the [portfolio release](https://github.com/Sharkofwitch/meridian-terminal/pull/12).
+design language. Display only. Stage 2, slice 11 adds an SEC filings reader
+to the [comparison and CSV release](https://github.com/Sharkofwitch/meridian-terminal/pull/13).
 See the [roadmap](docs/roadmap.md) for the slice history.
 
 | Open | View |
@@ -15,6 +15,7 @@ See the [roadmap](docs/roadmap.md) for the slice history.
 | `NEWS` or `NEWS NVDA` | Market or ticker headlines with optional local sentiment analysis |
 | `SCREEN` | Screener with eleven sortable, filterable metrics for ten US stocks |
 | `COMP` or `COMP AAPL MSFT 3M` | [Two listings](#comparison-and-csv) with indexed closes and side-by-side metrics |
+| `FILE` or `FILE MSFT` | [Recent SEC filings](#sec-filings) by form, with a text reader and EDGAR originals |
 | `CAL` | Earnings and economic calendar for the next 14 Berlin dates |
 | `HELP` | Function directory and keyboard shortcuts |
 
@@ -50,7 +51,7 @@ or apply changes to `.env`.
 
 ## Optional data sources
 
-For **financial statements**, set `SEC_USER_AGENT` in `.env`. Use the
+For **financial statements and filings**, set `SEC_USER_AGENT` in `.env`. Use the
 application name followed by a space and your real contact email, in
 quotes. EDGAR requires this identification. Without it the panel explains
 how to configure a contact.
@@ -96,8 +97,8 @@ The homelab API deployment behind Cloudflare Tunnel is documented in
 and Enter. A function takes precedence over a ticker: `DASH` opens the
 dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
 Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
-`p`, `s`, `v`, `m`, `c`, `n` or `h` for dashboard, watchlist, portfolio,
-screener, comparison, macro, calendar, headlines or help.
+`p`, `s`, `v`, `f`, `m`, `c`, `n` or `h` for dashboard, watchlist, portfolio,
+screener, comparison, filings, macro, calendar, headlines or help.
 Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
 The **session strip** shows regular Monday–Friday hours (Tokyo
@@ -177,6 +178,28 @@ to EDGAR. Hover, focus or tap a ratio to see its formula and any missing
 inputs. Ratios stay on the latest completed fiscal year. [Coverage and
 calculation rules](docs/data-sources.md#3-sec-edgar--fundamentals-filings-insider-data)
 explain the year-end share count, five-year growth and split handling.
+
+## SEC filings
+
+Enter `FILE MSFT` or follow **Filings** on a security page, in the watchlist
+or in the screener. `FILE` and `g f` use the current security when opened
+from its page and default to AAPL elsewhere. Change the ticker in the panel
+and press Enter. Use `$FILE` to look up a listing that shares the command.
+
+Choose **All five** or filter by 10-K, 10-Q, 8-K, DEF 14A or Form 4. The
+list shows up to 25 matches, newest first, from EDGAR’s recent submissions.
+Filing date and report date are separate; a dash means no report date was
+provided. The panel time is the last successful retrieval. The list and
+documents can each lag by 24 hours; stale data carries its own warning.
+
+Choose **Read** for the primary document. **Back to filings** returns focus
+to the selected entry. Open **Document headings** to jump within long
+reports. Headings and tables use Meridian’s typography.
+Wide tables scroll within the reader. A **Truncated preview** stops at the
+first [reading limit](docs/data-sources.md#reading-filings). Use the EDGAR
+link for the full primary document or the filing index for unsupported
+formats. Exhibits are outside the reader.
+Form 4 is displayed as filed, without transaction analysis.
 
 ## Comparison and CSV
 
@@ -333,6 +356,8 @@ uv run --env-file .env --project api --locked python scripts/smoke.py --live
 LIVE_MARKET=1 pnpm --dir web test tests/market.spec.ts --project=desktop --grep 'live '
 # With SEC_USER_AGENT configured on the API:
 LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts --project=desktop --grep 'live '
+uv run --project api --locked python scripts/smoke.py --live-filings
+LIVE_FILINGS=1 pnpm --dir web test tests/filings.spec.ts --project=desktop --grep 'live '
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-screener
 LIVE_SCREENER=1 pnpm --dir web test tests/screener.spec.ts --project=desktop --grep 'live '
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-compare
@@ -356,7 +381,9 @@ the four example symbols and checks an unknown ticker, all chart ranges
 and indicators. With a contact configured, the script also resolves
 Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
 exercises the histories and formulas for the three example issuers and
-the coverage state for `SAP.DE`. `--live` includes the screener and macro
+the coverage state for `SAP.DE`. The separate `--live-filings` probe checks
+the five filtered AAPL lists and their newest documents through the proxy.
+`LIVE_FILINGS` exercises the same forms in the browser. `--live` includes the screener and macro
 probes. `--live-screener` reports coverage per metric without printing
 prices. `LIVE_SCREENER` checks the same universe and applies a P/E filter.
 `--live-calendar` (included in `--live`) counts schedules, upcoming earnings
@@ -393,7 +420,7 @@ latency stay boring. Details and reasoning: [docs/architecture.md](docs/architec
 
 ## Data sources
 
-yfinance (quotes, history, earnings) · SEC EDGAR Company Facts (fundamentals) · FRED
+yfinance (quotes, history, earnings) · SEC EDGAR (Company Facts, submissions and documents) · FRED
 (macro) · Yahoo/Google News RSS (headlines) · FinBERT via Hugging Face
 (sentiment) · Stooq (daily fallback) · Treasury (yields) · ECB / Federal
 Reserve (rates, calendar) · BLS (release dates). Full matrix with limits and fallbacks:

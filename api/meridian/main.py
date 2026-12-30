@@ -18,10 +18,12 @@ from starlette.responses import Response
 from . import exports
 from .calendar import calendar
 from .compare import compare
+from .filings import FilingReader
 from .fundamentals import Fundamentals
 from .macro import SERIES, Macro
 from .market import Market
 from .models import (
+    Accession,
     CalendarSnapshot,
     CompanyFacts,
     ComparisonRange,
@@ -29,6 +31,9 @@ from .models import (
     Earnings,
     Envelope,
     Failure,
+    FilingDocument,
+    FilingForm,
+    FilingList,
     Health,
     History,
     Interval,
@@ -70,7 +75,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "market.sqlite"
     app.state.market = Market(path, Yahoo(directory), Stooq())
-    app.state.fundamentals = Fundamentals(path, Edgar(), app.state.market.quote)
+    edgar = Edgar()
+    app.state.fundamentals = Fundamentals(path, edgar, app.state.market.quote)
+    app.state.filings = FilingReader(path, edgar, app.state.fundamentals)
     setting = os.getenv("SENTIMENT_MODEL", MODEL).strip()
     if setting not in (MODEL, "off"):
         logging.getLogger(__name__).warning(
@@ -282,6 +289,22 @@ async def fundamentals(
 ) -> MarketResponse[CompanyFacts]:
     service: Fundamentals = request.app.state.fundamentals
     return await service.get(normalize(symbol), wait)
+
+
+@routes.get("/filings/{symbol}")
+async def filings(
+    request: Request, symbol: str, form: FilingForm | None = None, wait: bool = False
+) -> MarketResponse[FilingList]:
+    reader: FilingReader = request.app.state.filings
+    return await reader.listing(normalize(symbol), form, wait)
+
+
+@routes.get("/filing/{symbol}/{accession}")
+async def filing(
+    request: Request, symbol: str, accession: Accession, wait: bool = False
+) -> MarketResponse[FilingDocument]:
+    reader: FilingReader = request.app.state.filings
+    return await reader.document(normalize(symbol), accession, wait)
 
 
 @routes.get("/screener")

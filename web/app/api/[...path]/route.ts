@@ -19,7 +19,8 @@ function allowed(path: string) {
   if (["/api/health", "/api/quotes", "/api/bars", "/api/search", "/api/news", "/api/sentiment",
     "/api/screener", "/api/calendar", "/api/earnings", "/api/portfolio", "/api/compare"].includes(path)) return true;
   if (/^\/api\/macro\/(?:dashboard|[A-Z][A-Z0-9]{0,11})$/.test(path)) return true;
-  const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
+  const listing = /^\/api\/(?:quote|bars|fundamentals|filings)\/([^/]+)$/.exec(path)
+    ?? /^\/api\/filing\/([^/]+)\/[0-9]{10}-[0-9]{2}-[0-9]{6}$/.exec(path);
   try {
     return listing && symbolPattern.test(decodeURIComponent(listing[1]).toUpperCase());
   } catch {

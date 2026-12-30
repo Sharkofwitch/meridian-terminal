@@ -71,7 +71,8 @@ An unknown ticker does not count toward the breaker.
   cache aggressively (fundamentals TTL 24 h), gzip accepted.
 - **Endpoints:** `data.sec.gov/api/xbrl/companyfacts/CIK##########.json`,
   `data.sec.gov/submissions/CIK##########.json`,
-  `www.sec.gov/files/company_tickers.json`.
+  `www.sec.gov/files/company_tickers.json`,
+  `www.sec.gov/Archives/edgar/data/{CIK}/{accession without dashes}/{primaryDocument}`.
 - **Slice 2:** the API uses the ticker file and Company Facts only. Exact
   ticker lookup, ten-digit CIK, USD US GAAP facts in 10-K, 10-Q and
   amendments. Exchange-suffixed symbols such as `SAP.DE`, indices and FX
@@ -83,6 +84,29 @@ An unknown ticker does not count toward the breaker.
   requests for the indicated seconds (default 60); an access denial for
   5 min. Three consecutive failures open the circuit for 60 s. Store the
   contact in `.env`; only the API and direct live smoke check need it.
+
+### Reading filings
+
+Slice 11 uses the issuer’s `filings.recent` columns. It orders by filing
+date, then acceptance time, retaining up to 25 per supported form in the
+24-hour cache. The list returns the newest 25 across those rows or the
+newest 25 for one exact form: 10-K, 10-Q, 8-K, DEF 14A or 4. Amendments
+and older submission files are outside this window. EDGAR’s `reportDate`
+can be absent or refer to an event or meeting; it is displayed as supplied.
+Misaligned columns fail the lookup. Individually malformed records are
+counted and omitted; if none of the matching records are usable the
+source reports an error.
+
+Only a selected primary HTML document or SEC-rendered Form 4
+(`xslF345X…/*.xml`) is fetched. Unsupported paths link to the EDGAR
+filing index. The reader uses `lxml`’s HTML parser with network access
+disabled and discards scripts, styles, images, other embedded content
+and hidden inline XBRL. It keeps text, simple headings and table cells
+with bounded row and column spans. Nested layout tables are flattened.
+The first limit reached ends the preview: 2 MiB of decompressed HTML,
+120,000 text characters, 1,500 blocks or 6,000 cells. Check the original
+for formatting, footnotes, graphics and the rest of a truncated filing.
+The list remains usable if an individual document fails.
 
 ### Reading the statements
 

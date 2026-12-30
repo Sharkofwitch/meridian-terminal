@@ -14,6 +14,7 @@ test("the proxy contacts the API only for documented paths with the shared key",
     "/compare?symbols=AMD,MSFT&range=3m", "/export/screener.csv",
     "/export/watchlist.csv?symbols=AAPL", "/export/compare.csv?symbols=AAPL,MSFT",
     "/calendar", "/calendar?wait=true", "/earnings?symbols=ALFA,BETA&wait=true",
+    "/filings/BRK-B?form=DEF%2014A", "/filing/ALFA/0000000007-26-000001?wait=true",
   ];
   const rejected = [
     "/openapi.json", "/docs", "/internal", "/health/extra", "/quotes/MSFT",
@@ -27,6 +28,9 @@ test("the proxy contacts the API only for documented paths with the shared key",
     "/portfolio/extra", "/portfolios", "/portfolio%2Fextra",
     "/compare/AAPL", "/export", "/export/portfolio", "/export/%70ortfolio.csv",
     "/export/portfolio.csv/extra", "/export%2Fportfolio.csv", "/export/arbitrary.csv",
+    "/filings", "/filings/ALFA/extra", "/filing/ALFA", "/filings/ALFA%2Fother",
+    "/filing/ALFA/report.htm", "/filing/ALFA/0000000007-26-000001/extra",
+    "/filing/ALFA%2FB/0000000007-26-000001", "/filing/ALFA/0000000007-26-00000X",
   ];
   const received: { path: string; key: string | null }[] = [];
   const original = globalThis.fetch;
