@@ -1,0 +1,52 @@
+.setup, .note, .notice, .source, .name, .label {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.setup { display: grid; gap: 12px; max-width: 74ch; justify-items: start; font-size: 13px; padding-bottom: 12px; }
+.setup code { color: var(--ink); }
+.notice { margin-bottom: 10px; }
+.notice button { min-height: 28px; }
+.table { width: 100%; text-align: right; font-size: 13px; }
+.table thead { background: var(--sage-tint); color: var(--sage-deep); font-size: 12px; }
+.table th, .value { font-weight: 550; }
+.table th:first-child, .source { text-align: left; }
+.table thead th, .table tfoot :is(th, td) { padding: 9px 8px; }
+.table tbody, .table tfoot tr { border-bottom: 1px solid var(--line); }
+.table tbody:hover, .table tbody:focus-within { background: var(--paper); }
+.table [data-stale=true] { color: var(--ink-muted); filter: grayscale(.85); }
+.position > * { padding: 11px 8px 3px; vertical-align: top; }
+.position th { width: 25%; }
+.position a { display: inline-block; color: var(--sage-deep); }
+.position code { font-size: 14px; font-weight: 600; }
+.position a:hover, .position a:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+.name, .percent { display: block; }
+.source { padding: 0 8px 9px; }
+.source span { font-size: 13px; }
+.source time { white-space: nowrap; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.table [data-stale=true] :is(.up, .down) { color: inherit; }
+.table tfoot { background: var(--paper); }
+.note { margin: 12px 8px 3px; }
+.label { display: none; }
+
+@media (max-width: 920px) {
+  .table, .table tbody, .table tfoot, .table tr, .source { display: block; }
+  .table thead, .table tfoot td:last-child { display: none; }
+  .table .position, .table tfoot tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    padding-block: 12px 6px;
+  }
+  .position > *, .table tfoot :is(th, td) { padding: 0; grid-column: span 2; }
+  .position th { width: auto; grid-column: span 3; }
+  .position .value { grid-area: 1 / 4 / 2 / 7; }
+  .position .change, .table tfoot td { grid-column: span 3; }
+  .label { display: block; }
+  .source { padding-inline: 0; }
+  .table tfoot tr { padding: 10px; }
+  .table tfoot th { grid-column: 1 / -1; }
+  .note { margin-inline: 0; }
+}

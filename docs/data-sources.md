@@ -377,9 +377,10 @@ Review the source pages annually and whenever a timetable changes:
 - When configured, `FRED` release IDs `10` and `50` share the six-hour
   SQLite cache, in-flight jobs and budget of `MACRO`. FRED dates take
   precedence; only matching BLS dates receive a clock time. FRED's
-  `asOf` is the calendar lookup time. If FRED has no usable dates left,
-  the calendar falls back to the dated BLS schedule and explains why.
-  The UI flags exhausted schedules.
+  `asOf` is the calendar lookup time. If a successful FRED lookup has
+  no usable dates left, the calendar shows the dated BLS schedule under
+  its own name. An empty lookup needs no retry warning. The UI still
+  flags failed refreshes and schedules with no remaining published date.
 
 Both endpoints support `wait=true`. Expired readings keep the last
 successful data, its original timestamp and a separate stale-since time.

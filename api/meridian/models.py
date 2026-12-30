@@ -250,6 +250,40 @@ class CalendarSnapshot(BaseModel):
     schedules: list[ReleaseSchedule]
 
 
+type PositionNumber = Annotated[FiniteFloat, Field(strict=True, ge=1e-8, le=1e12)]
+
+
+class Position(BaseModel, extra="forbid"):
+    symbol: Symbol
+    quantity: PositionNumber
+    costBasis: PositionNumber | None = None
+
+
+class PositionValue(BaseModel):
+    quote: MarketResponse[Quote]
+    value: Price
+    dayChange: FiniteFloat | None
+    gain: FiniteFloat | None
+    gainPct: FiniteFloat | None
+
+
+class PortfolioRow(Position):
+    valuation: PositionValue | Failure
+
+
+class PortfolioTotal(BaseModel):
+    currency: str
+    value: Price
+    dayChange: FiniteFloat | None
+    dayChangePct: FiniteFloat | None
+    stale: bool
+
+
+class PortfolioSnapshot(BaseModel):
+    rows: list[PortfolioRow]
+    totals: list[PortfolioTotal]
+
+
 class MacroPoint(BaseModel):
     t: date
     v: FiniteFloat | None

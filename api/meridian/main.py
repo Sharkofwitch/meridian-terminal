@@ -33,6 +33,7 @@ from .models import (
     MarketResponse,
     NewsSnapshot,
     NewsTopic,
+    PortfolioSnapshot,
     Quote,
     Range,
     ScreenerSnapshot,
@@ -40,6 +41,7 @@ from .models import (
     Symbol,
 )
 from .news import News
+from .portfolio import portfolio
 from .providers import SourceError, failure
 from .providers.edgar import Edgar
 from .providers.finbert import MODEL, FinBERT
@@ -136,7 +138,10 @@ async def protect(
         wait = limiter.check(address)
         if wait:
             return edge_error(429, "Too many requests.", wait)
-    return await call_next(request)
+    response = await call_next(request)
+    if request.url.path == "/portfolio":
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.exception_handler(SourceError)
@@ -289,6 +294,13 @@ async def events(
     request: Request, wait: bool = False
 ) -> MarketResponse[CalendarSnapshot]:
     return await calendar(request.app.state.macro, wait)
+
+
+@routes.get("/portfolio")
+async def holdings(
+    service: Service, wait: bool = False
+) -> MarketResponse[PortfolioSnapshot]:
+    return await portfolio(service, wait)
 
 
 def macro(request: Request) -> Macro:

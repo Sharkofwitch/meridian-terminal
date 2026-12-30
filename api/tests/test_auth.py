@@ -27,6 +27,7 @@ def assert_error(response: Response, status: int, code: str, message: str) -> No
         "/quote/AAPL",
         "/quotes?symbols=AAPL",
         "/screener",
+        "/portfolio",
         "/calendar",
         "/earnings?symbols=AAPL",
         "/absent",

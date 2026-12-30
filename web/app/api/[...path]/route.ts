@@ -7,7 +7,7 @@ function failure(status: number, code: string, message: string) {
   return Response.json({
     error: { code, message },
     source: "Meridian web", asOf: new Date().toISOString(),
-  }, { status });
+  }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 function clientIp(request: Request) {
@@ -17,7 +17,7 @@ function clientIp(request: Request) {
 
 function allowed(path: string) {
   if (["/api/health", "/api/quotes", "/api/bars", "/api/search", "/api/news", "/api/sentiment",
-    "/api/screener", "/api/calendar", "/api/earnings"].includes(path)) return true;
+    "/api/screener", "/api/calendar", "/api/earnings", "/api/portfolio"].includes(path)) return true;
   if (/^\/api\/macro\/(?:dashboard|[A-Z][A-Z0-9]{0,11})$/.test(path)) return true;
   const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
   try {
@@ -31,6 +31,10 @@ export async function GET(request: Request) {
   const { pathname, search } = new URL(request.url);
   if (!allowed(pathname)) {
     return failure(404, "not_found", "Unknown API path.");
+  }
+  // The shared API key authenticates this server, not the person using it.
+  if (pathname === "/api/portfolio" && process.env.PORTFOLIO_WEB !== "private") {
+    return failure(503, "not_configured", "Portfolio access is off.");
   }
   const secret = process.env.API_SHARED_SECRET;
   if (!secret) {

@@ -1,0 +1,7 @@
+[
+  {
+    "symbol": "<TICKER>",
+    "quantity": "<NUMBER OF UNITS>",
+    "costBasis": "<OPTIONAL COST PER UNIT>"
+  }
+]

@@ -86,7 +86,7 @@ function WatchlistRow({ entry, data, knownName, first, last, onMove, onRemove }:
         <Link href={commandHref(tickerCommand(symbol))}><code>{symbol}</code></Link>
         <span>{reading?.name ?? series?.name ?? knownName ?? "\u00a0"}</span>
       </div>
-      <div className="watch-spark">
+      <div className="watch-spark" data-status={history?.status}>
         {series ? (
           <Sparkline
             closes={closes}
@@ -98,7 +98,7 @@ function WatchlistRow({ entry, data, knownName, first, last, onMove, onRemove }:
           <span className="sparkline-empty">Loading…</span>
         )}
       </div>
-      <div className="watch-price">
+      <div className="watch-price" data-status={quote?.status}>
         {reading ? (
           <>
             <strong>

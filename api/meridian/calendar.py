@@ -63,8 +63,8 @@ async def calendar(macro: Macro | None, wait: bool) -> MarketResponse[CalendarSn
                     )
                     stale = reading.expiresAt if reading.stale else None
                     note = reading.reason
-                else:
-                    note = "No upcoming dates from FRED."
+                elif reading.stale:
+                    note = f"FRED: {reading.reason or 'Refresh unavailable.'}"
         return ReleaseSchedule(
             title=title,
             zone="America/New_York",

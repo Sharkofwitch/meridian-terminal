@@ -14,6 +14,7 @@ services:
       TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-}
     volumes:
       - market-data:/app/data
+      - ./config:/app/config:ro
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -28,6 +29,7 @@ services:
     environment:
       API_URL: http://api:8000
       API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
+      PORTFOLIO_WEB: ${PORTFOLIO_WEB:-}
     depends_on:
       api:
         condition: service_healthy

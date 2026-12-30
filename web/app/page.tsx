@@ -4,6 +4,7 @@ import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Macro } from "./Macro";
 import { News } from "./News";
 import { Panel } from "./Panel";
+import { Portfolio } from "./Portfolio";
 import { Screener } from "./Screener";
 import { SessionStrip } from "./SessionStrip";
 import { ShortcutList } from "./ShortcutList";
@@ -90,6 +91,7 @@ export default async function Page(props: PageProps<"/">) {
           </div>
         )}
         {watch && <Watchlist />}
+        {code === "PORT" && <Portfolio />}
         {code === "SCREEN" && <Screener />}
         {code === "CAL" && <Calendar />}
         {macro && <Macro />}

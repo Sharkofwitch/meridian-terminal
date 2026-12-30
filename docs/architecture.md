@@ -57,6 +57,11 @@ ScreenerSnapshot { rows: ScreenRow[] }
 Earnings     { symbol, events[{ at, zone, session?, estimated? }], previous?: { day, surprisePct }, source, asOf }
 ReleaseSchedule { title, zone, dates[], source, asOf, staleSince?, note? }
 CalendarSnapshot { universe[], schedules: ReleaseSchedule[] }
+Position     { symbol, quantity, costBasis? }
+PositionValue { quote: MarketResponse<Quote>, value, dayChange?, gain?, gainPct? }
+PortfolioRow Position + { valuation: PositionValue | Failure }
+PortfolioTotal { currency, value, dayChange?, dayChangePct?, stale }
+PortfolioSnapshot { rows: PortfolioRow[], totals: PortfolioTotal[] }
 PanelState   { status: ok | stale | error | empty, data?, asOf?, reason? }
 ```
 
@@ -188,6 +193,7 @@ GET /bars/{symbol}?range=1y&interval=1d
 GET /fundamentals/{symbol}     statements + computed ratios
 GET /screener                  fixed US universe, optional ?wait=true
 GET /calendar                  screener universe and release schedules
+GET /portfolio                 private positions and quote-based totals
 GET /earnings?symbols=AAPL,MSFT
 GET /macro/{series_id}         GET /macro/dashboard   (curated set)
 GET /news?symbol=NVDA          GET /news?topic=market  (also rates)
@@ -203,7 +209,8 @@ its client types from it. No hand-maintained duplicate types.
 The browser uses the `/api` prefix. Its proxy allows only `/health`,
 `/quote/{symbol}`, `/quotes`, `/bars/{symbol}`, `/bars`, `/search`,
 `/fundamentals/{symbol}`, `/macro/dashboard`, `/macro/{series_id}`,
-`/news`, `/sentiment`, `/screener`, `/calendar` and `/earnings`.
+`/news`, `/sentiment`, `/screener`, `/calendar`, `/earnings` and,
+on an explicitly enabled private frontend, `/portfolio`.
 It rejects other paths locally with 404,
 including `/openapi.json`; access the schema directly on the data
 service with the shared-key header. Market responses add `expiresAt`,
@@ -251,6 +258,7 @@ FRED_API_KEY=            # free key, fred.stlouisfed.org
 STOOQ_API_KEY=           # optional, Stooq daily CSV access
 SEC_USER_AGENT=          # "meridian-terminal your@email" — EDGAR requires it
 API_SHARED_SECRET=       # required: openssl rand -hex 32; API + web proxy
+PORTFOLIO_WEB=           # web only: private to allow portfolio reads
 TRUST_CF_CONNECTING_IP=  # optional: trust CF-Connecting-IP from any peer
 CLOUDFLARE_TUNNEL_TOKEN= # optional: compose --profile tunnel connector
 ALPHA_VANTAGE_KEY=       # optional, stage 2
@@ -310,6 +318,37 @@ when the US and Europe move on different dates — are correct by
 construction. Holidays and early closes are not modelled and the panel
 says so. No API call is involved; the strip recomputes locally.
 
+## Portfolio
+
+`GET /portfolio` reads [config/portfolio.json](../README.md#private-portfolio)
+relative to the API working directory. A missing file or `[]` gives an
+empty snapshot. Invalid or unreadable files return a dated error without
+the contents. The API exposes no write route. The web proxy requires
+`PORTFOLIO_WEB=private` on that frontend. This is an operator opt-in;
+the installation must already restrict access to the intended viewer.
+All direct API clients with the shared key can access a configured file.
+
+One request covers at most ten symbols, the same limit as `/quotes`.
+The server calls `Market.quote` with each symbol, sharing its SQLite
+entries, in-flight work, Yahoo budget and Stooq fallback. Only tickers go
+to providers. Quantities, costs and computed values travel to the viewer
+in a `no-store` response. They stay out of request URLs, the market
+cache and browser storage. The snapshot time is assembly time; each
+quote retains its own delay, source and observation time. The visible
+view rereads the snapshot every minute and joins pending refreshes once
+with `wait=true`. A failed price refresh marks that row and its total
+stale; a lost connection marks the whole last snapshot stale.
+
+- Value = quantity × price. Day change = quantity × change since the
+  previous close. Session dates may differ across exchanges.
+- Unrealised gain = quantity × (price − unit cost); percent = 100 ×
+  (price − unit cost) / unit cost. Omit both without a cost.
+- Sum before display rounding, separately per quote unit. Daily percent
+  = 100 × summed change / summed previous value. A missing prior close
+  suppresses that unit's daily change. Missing prices stay visible as
+  failures and turn totals into subtotals. No prices means no total.
+  No currency conversion, dividends, fees, tax or transaction history.
+
 ## Deployment notes
 
 Local-first is the product. The API runs in Docker on a self-hosted
@@ -317,7 +356,7 @@ homelab server, published over HTTPS through Cloudflare Tunnel with the
 shared secret header on port `127.0.0.1:8000` and SQLite on the
 `market-data` named volume. The web frontend stays local for now; a later
 Vercel frontend uses the same `API_URL` + `API_SHARED_SECRET` server-side
-contract. See [homelab.md](homelab.md). Watchlist/portfolio data stays in
-the browser's local storage or the local SQLite, never in a third-party
-cloud by default. Public multi-user hosting is explicitly out of scope
+contract. See [homelab.md](homelab.md). The watchlist stays in browser
+storage. Portfolio positions come from the API host's private file.
+Public multi-user hosting is explicitly out of scope
 (data licensing, see README honest limits).

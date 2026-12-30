@@ -22,6 +22,7 @@ test("the proxy contacts the API only for documented paths with the shared key",
     "/news/NVDA", "/sentiment/more", "/news%2Fextra", "/newspaper", "/sentiments",
     "/screener/extra", "/screener%2FAAPL", "/screeners",
     "/calendar/extra", "/calendar%2Fextra", "/calendars", "/earnings/AAPL", "/earning",
+    "/portfolio/extra", "/portfolios", "/portfolio%2Fextra",
   ];
   const received: { path: string; key: string | null }[] = [];
   const original = globalThis.fetch;
@@ -48,6 +49,41 @@ test("the proxy contacts the API only for documented paths with the shared key",
     globalThis.fetch = original;
     if (previous === undefined) delete process.env.API_SHARED_SECRET;
     else process.env.API_SHARED_SECRET = previous;
+  }
+});
+
+test("the portfolio proxy requires explicit private access on the web server", async () => {
+  const mode = process.env.PORTFOLIO_WEB;
+  const key = process.env.API_SHARED_SECRET;
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (input, init) => {
+    calls++;
+    expect(new URL(String(input)).pathname).toBe("/portfolio");
+    expect(init?.cache).toBe("no-store");
+    return Response.json({});
+  };
+  try {
+    process.env.API_SHARED_SECRET = "proxy-test-secret";
+    delete process.env.PORTFOLIO_WEB;
+    const request = new Request("http://localhost/api/portfolio?wait=true&PORTFOLIO_WEB=private", {
+      headers: { "PORTFOLIO_WEB": "private" },
+    });
+    const disabled = await GET(request);
+    expect((await disabled.json()).error.code).toBe("not_configured");
+    expect(disabled.headers.get("cache-control")).toContain("no-store");
+    expect(calls).toBe(0);
+    process.env.PORTFOLIO_WEB = "private";
+    const enabled = await GET(new Request("http://localhost/api/portfolio?wait=true"));
+    expect(enabled.status).toBe(200);
+    expect(enabled.headers.get("cache-control")).toContain("no-store");
+    expect(calls).toBe(1);
+  } finally {
+    globalThis.fetch = original;
+    if (mode === undefined) delete process.env.PORTFOLIO_WEB;
+    else process.env.PORTFOLIO_WEB = mode;
+    if (key === undefined) delete process.env.API_SHARED_SECRET;
+    else process.env.API_SHARED_SECRET = key;
   }
 });
 
