@@ -64,17 +64,19 @@ quickstart verified from clean clone by following it literally.
 **Done when:** a stranger can clone, run, and use it from README alone;
 defect list from exercised paths is empty or explicitly accepted.
 
-— MVP complete. Jakob reviews, merges slice by slice, then stage 2. —
+MVP complete. Stage 2 continues in individual pull requests.
 
 ## Stage 2 slices (order by Jakob's pull, one PR each)
-7. Screener (F8). `SCREEN` opens a curated list of ten US stocks with
+7. Screener (F8), [merged in #10](https://github.com/Sharkofwitch/meridian-terminal/pull/10).
+   `SCREEN` or `g s` opens a curated list of ten US stocks with
    delayed market readings and cached annual filings.
    **Done when:** all eleven metrics in [F8](features.md#f8-screener)
    filter and sort locally; results open securities; source, delay,
    observation and filing dates stay visible. Exercise empty results,
    partial coverage, expiry, outage and recovery, including keyboard
    navigation and a 320 px viewport. Check coverage on the live sources.
-8. Earnings & calendar (F9). `CAL` or `g c` opens a rolling 14-day list
+8. Earnings & calendar (F9), [merged in #11](https://github.com/Sharkofwitch/meridian-terminal/pull/11).
+   `CAL` or `g c` opens a rolling 14-day list
    for watchlist and screener earnings, Fed and ECB decisions, US CPI
    and employment releases.
    **Done when:** events sort by Berlin day and time with original zones,

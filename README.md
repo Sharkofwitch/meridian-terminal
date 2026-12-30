@@ -1,13 +1,20 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. The dashboard opens with the session
-strip — Tokyo, Frankfurt, London and New York regular hours as a
-24-hour band on your local day — followed by your watchlist, a macro
-summary and market headlines. Look up a company, inspect a delayed quote,
-compare price and volume on a candlestick chart, check financial statements
-and ratios against SEC filings and see how a local model classifies each
-headline. `HELP` opens the function directory.
+design language. Display only. The MVP, screener and calendar are on
+[`main` through `467e7b9`](https://github.com/Sharkofwitch/meridian-terminal/commit/467e7b9).
+See the [roadmap](docs/roadmap.md) for the slice history.
+
+| Open | View |
+| --- | --- |
+| `DASH` | Dashboard with local trading hours, watchlist, macro summary and headlines |
+| `WATCH` | Browser-local watchlist with delayed quotes and one-month sparklines |
+| `AAPL` or a company name | Security, candlestick chart, indicators, SEC statements and ratios |
+| `MACRO` | Rates, economic series, release dates and Treasury yield curve |
+| `NEWS` or `NEWS NVDA` | Market or ticker headlines with optional local sentiment analysis |
+| `SCREEN` | Screener with eleven sortable, filterable metrics for ten US stocks |
+| `CAL` | Earnings and economic calendar for the next 14 Berlin dates |
+| `HELP` | Function directory and keyboard shortcuts |
 
 ## Quickstart
 
@@ -106,9 +113,11 @@ on a security page. Reorder with ↑/↓ and remove with ×. Each row shows
 the delayed price, day change and a one-month
 sparkline from real daily closes, with source and timestamp per row,
 and refreshes in batches while the panel is visible (quotes once a
-minute, sparklines every 15 minutes). A stale reading or transient failure retries
-after a minute or a longer provider cooldown. The row shows which reading
-is stale and since when. One close alone cannot make a sparkline.
+minute, sparklines every 15 minutes). The API caches daily bars for 12 hours.
+A stale reading or transient failure retries after a minute or a longer
+provider cooldown. Only the affected price or sparkline dims. A previous
+session's close can still be the latest reading. One close alone cannot
+make a sparkline.
 
 In `WATCH`, **Export JSON** downloads `meridian-watchlist.json`.
 **Import JSON** replaces the list with a Meridian export or a ticker array
@@ -299,12 +308,12 @@ latency stay boring. Details and reasoning: [docs/architecture.md](docs/architec
 | [docs/prompt-fuer-gpt.md](docs/prompt-fuer-gpt.md) | Copy-paste prompts for the building model |
 | [docs/model-choice.md](docs/model-choice.md) | Which model / thinking level, and why |
 
-## Data sources in the roadmap
+## Data sources
 
-yfinance (quotes/history) · SEC EDGAR Company Facts (fundamentals) · FRED
+yfinance (quotes, history, earnings) · SEC EDGAR Company Facts (fundamentals) · FRED
 (macro) · Yahoo/Google News RSS (headlines) · FinBERT via Hugging Face
-(sentiment) · Stooq (fallback quotes) · ECB / Federal Reserve (rates,
-calendar). Full matrix with limits and fallbacks:
+(sentiment) · Stooq (daily fallback) · Treasury (yields) · ECB / Federal
+Reserve (rates, calendar) · BLS (release dates). Full matrix with limits and fallbacks:
 [docs/data-sources.md](docs/data-sources.md).
 
 ## Honest limits

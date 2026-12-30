@@ -140,6 +140,23 @@ def test_fred_exhaustion_uses_the_known_release_minute(
         after = client.get("/calendar").json()["data"]["schedules"]
         assert after[2]["source"] == "BLS · curated"
         assert "2027-02-11T08:30:00-05:00" in after[2]["dates"]
+        assert after[2]["note"] is None
         # A FRED-only date has no verified time, so remains all day.
         assert after[3]["dates"] == ["2027-01-13"]
         assert after[3]["source"] == "FRED"
+
+
+def test_empty_fred_schedule_keeps_published_bls_dates_without_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    provider = Mock()
+    provider.releases.return_value = ReleaseCalendar(source="FRED", asOf=NOW, dates=[])
+    with TestClient(app, headers=API_KEY) as client:
+        expected = client.get("/calendar").json()["data"]["schedules"][2:]
+        service = Macro(tmp_path / "test.sqlite", provider, lambda: NOW)
+        service.fred.spacing = 0
+        app.state.macro = service
+        response = client.get("/calendar").json()
+        assert response["data"]["schedules"][2:] == expected
+        assert not response["stale"]

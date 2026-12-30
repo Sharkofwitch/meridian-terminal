@@ -319,6 +319,32 @@ test("quote ok but history down: reason and retry in the row, then it recovers i
   await expect(noBars).not.toContainText("History unavailable");
 });
 
+test("the dashboard mutes only the expired quote or history in each row", async ({ page }) => {
+  const symbols = ["ALFA", "BETA", "CEDR", "PINE"];
+  await seedWatchlist(page, symbols);
+  const stale = { stale: true, expiresAt: asOf, reason: "Source offline." };
+  await page.route(/\/api\/quotes\?/, route => route.fulfill({
+    json: batch(symbols.map(symbol => ({
+      ...quote(symbol, 50), ...(symbol !== "PINE" && stale),
+    }))),
+  }));
+  await page.route(/\/api\/bars\?/, route => route.fulfill({
+    json: batch(symbols.map(symbol => ({
+      ...history(symbol, 50), ...(symbol === "PINE" && stale),
+    }))),
+  }));
+  await page.goto("/");
+  const rows = page.locator(".watch-row");
+  await expect(rows.getByRole("img")).toHaveCount(4);
+  await expect(rows.first()).toContainText("Quote · Stale since");
+  await expect(rows.last()).toContainText("History · Stale since");
+  for (const [index, symbol] of symbols.entries()) {
+    const row = rows.nth(index);
+    await expect(row.locator(".watch-spark")).toHaveCSS("filter", symbol === "PINE" ? /grayscale/ : "none");
+    await expect(row.locator(".watch-price")).toHaveCSS("filter", symbol === "PINE" ? "none" : /grayscale/);
+  }
+});
+
 test("stale history retries after a minute, not fifteen", async ({ page }) => {
   let recover = false;
   await page.route(/\/api\/quotes\?/, (route) => route.fulfill({
