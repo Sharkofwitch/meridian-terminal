@@ -26,9 +26,9 @@ class Fundamentals:
         self.index = Cache(path, MarketResponse[TickerIndex], now)
         self.filings = Cache(path, MarketResponse[Filings], now)
 
-    async def report(
+    async def lookup(
         self, symbol: str, wait: bool
-    ) -> tuple[MarketResponse[Filings], bool]:
+    ) -> tuple[int, MarketResponse[TickerIndex]]:
         source = self.provider.name
         missing = SourceError(source, f"No EDGAR coverage for {symbol}.", 404)
         if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)?", symbol):
@@ -39,29 +39,27 @@ class Fundamentals:
             lambda: self.limit.call(self.provider.tickers),
             wait,
         )
-        tickers = index.data.byTicker
-        cik = tickers.get(symbol)
+        cik = index.data.byTicker.get(symbol)
         if not cik:
             if index.stale:
                 raise SourceError(
                     source, "The EDGAR ticker list is out of date. Retry the lookup."
                 )
             raise missing
+        return cik, index
+
+    async def report(
+        self, symbol: str, wait: bool
+    ) -> tuple[MarketResponse[Filings], bool]:
+        cik, index = await self.lookup(symbol, wait)
         saved = await self.filings.get(
-            f"{source}:facts:{cik}",
+            f"{self.provider.name}:facts:{cik}",
             86400,
             lambda: self.limit.call(lambda: self.provider.facts(cik)),
             wait,
         )
-        combined = saved.model_copy(
-            update={
-                "expiresAt": min(index.expiresAt, saved.expiresAt),
-                "stale": index.stale or saved.stale,
-                "refreshing": index.refreshing or saved.refreshing,
-                "reason": saved.reason or index.reason,
-            }
-        )
-        return combined, sum(value == cik for value in tickers.values()) > 1
+        multiple = sum(value == cik for value in index.data.byTicker.values()) > 1
+        return saved.with_dependency(index), multiple
 
     async def get(
         self, symbol: str, wait: bool = False

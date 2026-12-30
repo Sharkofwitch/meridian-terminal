@@ -7,6 +7,8 @@ from typing import Protocol
 from ..models import (
     Earnings,
     Failure,
+    Filing,
+    FilingDocument,
     Filings,
     History,
     NewsTopic,
@@ -17,6 +19,7 @@ from ..models import (
     RssFeed,
     ScreenQuote,
     SearchResults,
+    Submissions,
     TickerIndex,
     TreasuryRates,
     Window,
@@ -41,6 +44,13 @@ class FundamentalsProvider(Protocol):
 
     def tickers(self) -> TickerIndex: ...
     def facts(self, cik: int) -> Filings: ...
+
+
+class FilingsProvider(Protocol):
+    name: str
+
+    def submissions(self, cik: int) -> Submissions: ...
+    def document(self, filing: Filing) -> FilingDocument: ...
 
 
 class MacroProvider(Protocol):

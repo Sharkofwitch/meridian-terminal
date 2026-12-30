@@ -123,6 +123,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/filings/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Filings */
+        get: operations["filings_filings__symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/filing/{symbol}/{accession}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Filing */
+        get: operations["filing_filing__symbol___accession__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/screener": {
         parameters: {
             query?: never;
@@ -526,6 +560,86 @@ export interface components {
             /** Stalesince */
             staleSince?: string | null;
         };
+        /** Filing */
+        Filing: {
+            /** Accession */
+            accession: string;
+            /**
+             * Form
+             * @enum {string}
+             */
+            form: "10-K" | "10-Q" | "8-K" | "DEF 14A" | "4";
+            /**
+             * Filed
+             * Format: date
+             */
+            filed: string;
+            /** Reportdate */
+            reportDate: string | null;
+            /** Url */
+            url: string;
+            /** Readable */
+            readable: boolean;
+        };
+        /** FilingCell */
+        FilingCell: {
+            /** Text */
+            text: string;
+            /** Header */
+            header: boolean;
+            /** Colspan */
+            colSpan: number;
+            /** Rowspan */
+            rowSpan: number;
+        };
+        /** FilingDocument */
+        FilingDocument: {
+            filing: components["schemas"]["Filing"];
+            /** Blocks */
+            blocks: (components["schemas"]["FilingText"] | components["schemas"]["FilingTable"])[];
+            /** Truncated */
+            truncated: boolean;
+            /**
+             * Asof
+             * Format: date-time
+             */
+            asOf: string;
+            /** Source */
+            source: string;
+        };
+        /** FilingList */
+        FilingList: {
+            /** Name */
+            name: string;
+            /** Symbol */
+            symbol: string;
+            /** Items */
+            items: components["schemas"]["Filing"][];
+            /** Limit */
+            limit: number;
+            /** Omitted */
+            omitted: number;
+        };
+        /** FilingTable */
+        FilingTable: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "table";
+            /** Rows */
+            rows: components["schemas"]["FilingCell"][][];
+        };
+        /** FilingText */
+        FilingText: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "heading" | "paragraph";
+            /** Text */
+            text: string;
+        };
         /** @enum {string} */
         Frequency: "daily" | "monthly" | "quarterly";
         /** Headline */
@@ -757,6 +871,48 @@ export interface components {
         /** MarketResponse[Earnings] */
         MarketResponse_Earnings_: {
             data: components["schemas"]["Earnings"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MarketResponse[FilingDocument] */
+        MarketResponse_FilingDocument_: {
+            data: components["schemas"]["FilingDocument"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MarketResponse[FilingList] */
+        MarketResponse_FilingList_: {
+            data: components["schemas"]["FilingList"];
             asOf: components["schemas"]["Timestamp"];
             /** Source */
             source: string;
@@ -1774,6 +1930,164 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketResponse_CompanyFacts_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    filings_filings__symbol__get: {
+        parameters: {
+            query?: {
+                form?: ("10-K" | "10-Q" | "8-K" | "DEF 14A" | "4") | null;
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_FilingList_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    filing_filing__symbol___accession__get: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+                accession: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_FilingDocument_"];
                 };
             };
             /** @description Not Found */

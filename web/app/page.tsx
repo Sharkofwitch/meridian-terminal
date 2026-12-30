@@ -2,6 +2,7 @@ import Link from "./WorkspaceLink";
 import { Calendar } from "./Calendar";
 import { Comparison } from "./Comparison";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
+import { Filings } from "./Filings";
 import { Macro } from "./Macro";
 import { News } from "./News";
 import { Panel } from "./Panel";
@@ -36,6 +37,7 @@ export default async function Page(props: PageProps<"/">) {
   const directory = help ? [
     ...functions,
     { code: "NEWS NVDA", label: "Headlines for one ticker" },
+    { code: "FILE MSFT", label: "Read a company’s SEC filings" },
     { code: "COMP AAPL MSFT 3M", label: "Compare two tickers over 1M, 3M or 1Y" },
     { code: "AAPL", label: "Quote, chart, filings and ratios" },
     { code: "$DASH", label: "Use $ for a ticker that shares a command" },
@@ -95,6 +97,7 @@ export default async function Page(props: PageProps<"/">) {
         {watch && <Watchlist />}
         {code === "PORT" && <Portfolio />}
         {code === "SCREEN" && <Screener />}
+        {command.code === "FILE" && <Filings key={command.symbol} symbol={command.symbol} />}
         {command.code === "COMP" && <Comparison key={`${command.first},${command.second}`}
           first={command.first} second={command.second} range={command.range ?? "3m"}
           invalidAt={command.range ? undefined : local.asOf} />}

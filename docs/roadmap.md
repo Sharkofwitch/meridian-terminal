@@ -93,14 +93,22 @@ MVP complete. Stage 2 continues in individual pull requests.
    keyboard path, stale data and recovery on desktop and phone, plus
    the private web opt-in and shared quote cache. Verify the calendar
    fallback and independent watchlist quote and sparkline states.
-10. Comparison & CSV export ([F12](features.md#f12-comparison--export)).
+10. Comparison & CSV export ([F12](features.md#f12-comparison--export)),
+    [merged in #13](https://github.com/Sharkofwitch/meridian-terminal/pull/13).
     `COMP` or `g v` compares two listings. `e` downloads the current table.
     **Done when:** watchlist, screener and typed choices work; 1M, 3M and
     1Y use a common starting close; all screener metrics and the 52-week
     range have dated sources. Exercise missing, stale and mixed-currency
     inputs. Check CSV contents, order, provenance and private portfolio
     gating through the API and browser, including at phone width.
-11. Filings reader + insider table (F11).
+11. SEC filings reader ([F11](features.md#f11-filings-reader)).
+    `FILE MSFT` or `g f` opens recent submissions for a ticker.
+    **Done when:** filter before taking the newest 25, open all five forms
+    in a bounded text reader and keep the original accessible. Exercise
+    stale and unavailable lists and documents independently, verify the
+    shared SEC budget and check keyboard navigation from the watchlist,
+    screener and security page at desktop and phone widths. Form 4 stays
+    a filing; transaction analysis is outside this slice.
 12. Local alerts (F13).
 
 ## Stage 3 slices (only on explicit go)

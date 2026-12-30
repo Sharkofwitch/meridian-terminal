@@ -43,6 +43,9 @@ the data service. If yfinance dies tomorrow, one provider file changes.
 Quote        { symbol, price, change, changePct, currency, asOf, delay, source }
 Bar          { symbol, t, o, h, l, c, v }
 Statement    { fy, period, start, end, filed, accession, derived[], financial fields… }
+Filing       { accession, form, filed, reportDate?, url, readable }
+FilingList   { symbol, name, items: Filing[], limit, omitted }
+FilingDocument { filing, blocks: (heading | paragraph | table)[], truncated, asOf, source }
 Ratio        { value, unit, formula, reason? }
 CompanyFacts { cik, symbol, name, annual[], quarterly[], ratios{}, quote?, valuationNote?, asOf, source }
 MacroSeries  { id, title, frequency, unit, points[{t, v?}], value, change?, previousAsOf?, nextRelease?, releaseNote?, note?, asOf, source }
@@ -84,6 +87,7 @@ stale/error/empty are designed states, not exceptions.
 | Stooq daily prices and quotes | on fallback | 12 h | same |
 | Symbol / company search | on query | 1 h | label stale |
 | Fundamentals (EDGAR) | on view | 24 h (filings change rarely) | same |
+| EDGAR submissions and primary documents | on view / on selection | 24 h per input | date and dim the affected panel, keep the EDGAR link |
 | Macro observations, calendars, Treasury table | on startup, every 6 h and on view | 6 h | retain each last good reading and mark its own expiry |
 | Headlines | on view | 15 min | same |
 | Sentiment | scored once per exact title and model revision | permanent | n/a |
@@ -196,6 +200,17 @@ With no usable data, two unknown listings return `404`; an outage returns
 `503` and a retry time. The snapshot follows the screener refresh policy,
 including history expiry. Changing the range slices the shared daily cache.
 
+Slice 11 shares the fundamentals ticker index and SEC request budget.
+`FilingsProvider` supplies a normalized recent index per CIK and a
+bounded document per archive path. Both use `market.sqlite`. The list
+and reader inherit the earliest expiry and stale state of their inputs.
+Their `asOf` is the retrieval time; `filed` and `reportDate` belong to
+the filing. A document request accepts an accession present in the
+issuer’s cached selection. The server constructs the archive URL from
+validated SEC metadata, declines redirects and returns only structured
+reading blocks. The browser renders these with native text and table
+elements. See [reading limits](data-sources.md#reading-filings).
+
 ## API surface (data service, v1)
 
 ```text
@@ -204,6 +219,8 @@ GET /quote/{symbol}            GET /quotes?symbols=AAPL,MSFT
 GET /bars/{symbol}?range=1y&interval=1d
                                GET /bars?symbols=AAPL,MSFT&range=1m
 GET /fundamentals/{symbol}     statements + computed ratios
+GET /filings/{symbol}          optional ?form=10-K and wait
+GET /filing/{symbol}/{accession}  primary document, optional ?wait=true
 GET /screener                  fixed US universe, optional ?wait=true
 GET /compare?symbols=AAPL,MSFT&range=3m    1m, 3m (default), 1y; optional wait
 GET /export/compare.csv?symbols=AAPL,MSFT&range=3m

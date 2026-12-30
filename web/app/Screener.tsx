@@ -137,6 +137,7 @@ function Stock({ row, sort, focus }: { row: Row; sort: SortKey; focus: Metric })
         {report ? <span>FY {stamp(report.fiscalEnd)} · filed <time dateTime={facts.asOf}>{stamp(facts.asOf)}</time></span>
           : "Filing unavailable"}
         {report?.valuationNote && <span>{report.valuationNote}</span>}
+        <Link className="filings-link" href={commandHref(`FILE ${symbol}`)} aria-label={`Filings for ${symbol}`}>Filings</Link>
       </div>
     </td></tr>
   </tbody>;

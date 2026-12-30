@@ -62,7 +62,7 @@ test("SCREEN filters and sorts locally, clears empty results and links to a secu
   await command.press("Enter");
   await expect(page.locator("h1")).toHaveText("Screener");
   const panel = page.getByRole("region", { name: "Curated US stocks" });
-  const tickers = panel.getByRole("table").getByRole("link");
+  const tickers = panel.getByRole("rowheader").getByRole("link");
   await expect(tickers).toHaveText(["ALFA", "BETA", "CEDR", "ELM", "PINE"]);
   await expect(panel.locator("header")).toContainText(/15 min delayed.*Sample prices.*Sample filings.*15:40 UTC/);
   await expect(panel).toContainText("11 Feb 2026");
@@ -129,14 +129,15 @@ test("320 px: g s, keyboard editing, all metrics, theme and partial coverage", a
   }
   await capture(page, info, "all-320-dark");
   await apply(page, "netDebtEbitda", "0", "0.6");
-  await expect(table.getByRole("link")).toHaveText(["ALFA", "PINE"]);
+  const tickers = table.getByRole("rowheader").getByRole("link");
+  await expect(tickers).toHaveText(["ALFA", "PINE"]);
   await page.getByRole("button", { name: "All metrics" }).click();
   await expect(table.getByText(/0\.60×/).first()).toBeVisible();
   await page.getByRole("button", { name: /Remove.*Net debt/ }).press("Enter");
   await expect(page.getByLabel("Filter by")).toBeFocused();
-  await expect(table.getByRole("link")).toHaveCount(5);
+  await expect(tickers).toHaveCount(5);
   await sort.selectOption("fromHigh");
-  await expect(table.getByRole("link").first()).toHaveText("BETA");
+  await expect(tickers.first()).toHaveText("BETA");
   await expect(table.getByText("-38.00%", { exact: false }).first()).toBeVisible();
   await page.getByText("Universe and calculations").press("Enter");
   await expect(page.getByText(/Fixed US sample: ALFA, BETA, CEDR, ELM, PINE/)).toBeVisible();
@@ -162,7 +163,7 @@ test("the snapshot refreshes when due and keeps filters across source recovery",
   const panel = page.getByRole("region", { name: "Curated US stocks" });
   await expect(panel).toContainText(/ALFA.*Stale since.*15:37 UTC.*Price source unavailable/);
   await apply(page, "pe", "", "20");
-  const tickers = panel.getByRole("table").getByRole("link");
+  const tickers = panel.getByRole("rowheader").getByRole("link");
   await expect(tickers).toHaveText(["ALFA"]);
   await expect(panel).toContainText(/ELM.*Sample filings.*Rate limited/);
   await page.clock.fastForward(65_000);
@@ -198,7 +199,7 @@ test("API failure, Retry, revalidation and retained last good rows", async ({ pa
   await expect(panel).toContainText("Rate limited.");
   await expect(panel).toContainText("15:55 UTC");
   await expect(panel).not.toContainText("Refreshing.");
-  await expect(panel.getByRole("table").getByRole("link")).toHaveCount(5);
+  await expect(panel.getByRole("rowheader").getByRole("link")).toHaveCount(5);
   await panel.locator("header").getByRole("button", { name: "Retry" }).click();
   await expect(panel).toHaveAttribute("data-status", "ok");
   await expect(panel).not.toContainText("Stale since");
@@ -209,11 +210,11 @@ test("live screener through the production proxy", async ({ page }, info) => {
   test.skip(!process.env.LIVE_SCREENER, "Opt in to personal Yahoo and SEC requests");
   await page.goto("/?cmd=SCREEN");
   const table = page.getByRole("table");
-  await expect(table.getByRole("link")).toHaveCount(10, { timeout: 25000 });
+  await expect(table.getByRole("rowheader").getByRole("link")).toHaveCount(10, { timeout: 25000 });
   await expect(table).toContainText("AAPL");
   await expect(page.getByRole("region", { name: "Curated US stocks" }).locator("header"))
     .toContainText(/Delayed.*Yahoo.*SEC EDGAR/);
   await apply(page, "pe", "0", "");
-  await expect(table.getByRole("link", { name: "MSFT" })).toBeVisible();
+  await expect(table.getByRole("link", { name: "MSFT", exact: true })).toBeVisible();
   await capture(page, info, "private-live-screen");
 });

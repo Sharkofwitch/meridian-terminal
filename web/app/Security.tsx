@@ -108,6 +108,7 @@ export function Security({ symbol }: { symbol: string }) {
         <h1><code>{symbol}</code> {listing?.name ?? value(fundamentals)?.name}</h1>
         <span className="security-actions">
           <WatchToggle symbol={symbol} />
+          <Link href={commandHref(`FILE ${symbol}`)} aria-label={`Filings for ${symbol}`}>Filings</Link>
           <Link href="/">Back to dashboard</Link>
         </span>
       </div>

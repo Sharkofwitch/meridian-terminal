@@ -9,6 +9,8 @@ type Responses = {
   quote: Schema["MarketResponse_Quote_"];
   bars: Schema["MarketResponse_History_"];
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
+  filings: Schema["MarketResponse_FilingList_"];
+  filing: Schema["MarketResponse_FilingDocument_"];
   screener: Schema["MarketResponse_ScreenerSnapshot_"];
   compare: Schema["MarketResponse_ComparisonSnapshot_"];
   calendar: Schema["MarketResponse_CalendarSnapshot_"];

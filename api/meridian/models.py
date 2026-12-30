@@ -35,6 +35,16 @@ class MarketResponse[T](Envelope[T]):
     refreshing: bool = False
     reason: str | None = None
 
+    def with_dependency[U](self, other: "MarketResponse[U]") -> Self:
+        return self.model_copy(
+            update={
+                "expiresAt": min(other.expiresAt, self.expiresAt),
+                "stale": other.stale or self.stale,
+                "refreshing": other.refreshing or self.refreshing,
+                "reason": self.reason or other.reason,
+            }
+        )
+
 
 class Health(BaseModel):
     status: Literal["ok"]
@@ -133,13 +143,70 @@ class TickerIndex(BaseModel):
     asOf: AwareDatetime
 
 
+Accession = Annotated[str, Field(pattern=r"^[0-9]{10}-[0-9]{2}-[0-9]{6}$")]
+FilingForm = Literal["10-K", "10-Q", "8-K", "DEF 14A", "4"]
+FILING_LIMIT = 25
+
+
+class Filing(BaseModel):
+    accession: Accession
+    form: FilingForm
+    filed: date
+    reportDate: date | None
+    url: str = Field(
+        pattern=r"^https://www\.sec\.gov/Archives/edgar/data/[0-9]{1,10}/[0-9]{18}/(?:xslF345X[0-9]{2}/)?[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$"
+    )
+    readable: bool
+
+
+class Submissions(BaseModel):
+    name: str = Field(min_length=1)
+    items: list[Filing]
+    omitted: int
+    asOf: AwareDatetime
+    source: str
+
+
+class FilingList(BaseModel):
+    name: str
+    symbol: Symbol
+    items: list[Filing] = Field(max_length=FILING_LIMIT)
+    limit: int
+    omitted: int
+
+
+class FilingText(BaseModel):
+    kind: Literal["heading", "paragraph"]
+    text: str
+
+
+class FilingCell(BaseModel):
+    text: str
+    header: bool
+    colSpan: int = Field(ge=1, le=100)
+    rowSpan: int = Field(ge=1, le=100)
+
+
+class FilingTable(BaseModel):
+    kind: Literal["table"]
+    rows: list[list[FilingCell]]
+
+
+class FilingDocument(BaseModel):
+    filing: Filing
+    blocks: list[FilingText | FilingTable] = Field(min_length=1)
+    truncated: bool
+    asOf: AwareDatetime
+    source: str
+
+
 class Statement(BaseModel):
     fy: int
     period: Literal["FY", "Q1", "Q2", "Q3", "Q4"]
     start: date
     end: date
     filed: date
-    accession: str = Field(pattern=r"^\d{10}-\d{2}-\d{6}$")
+    accession: Accession
     derived: list[str] = Field(default_factory=list)
     revenue: FiniteFloat | None = None
     grossProfit: FiniteFloat | None = None

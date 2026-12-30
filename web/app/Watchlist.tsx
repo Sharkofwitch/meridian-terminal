@@ -128,6 +128,7 @@ function WatchlistRow({ entry, data, knownName, first, last, onMove, onRemove }:
         <button aria-label={`Remove ${symbol} from watchlist`} onClick={() => onRemove(symbol)}>×</button>
       </div>
       <p className="watch-meta">
+        <Link className="filings-link" href={commandHref(`FILE ${symbol}`)} aria-label={`Filings for ${symbol}`}>Filings</Link>{" "}
         {quote && (
           <>
             {reading && `${reading.delay} · `}{quote.source} · <time dateTime={quote.asOf}>{stamp(quote.asOf)}</time>

@@ -28,6 +28,8 @@ def assert_error(response: Response, status: int, code: str, message: str) -> No
         "/quotes?symbols=AAPL",
         "/screener",
         "/compare?symbols=AAPL,MSFT",
+        "/filings/AAPL",
+        "/filing/AAPL/0000000007-26-000001",
         "/export/compare.csv?symbols=AAPL,MSFT",
         "/export/watchlist.csv?symbols=AAPL",
         "/export/screener.csv",

@@ -9,6 +9,7 @@ export const functions = [
   { code: "PORT", label: "Portfolio", key: "p" },
   { code: "SCREEN", label: "Screener", key: "s" },
   { code: "COMP", label: "Comparison", key: "v", first: "AAPL", second: "MSFT", range: "3m" },
+  { code: "FILE", label: "Filings", key: "f", symbol: "AAPL" },
   { code: "MACRO", label: "Macro", key: "m" },
   { code: "CAL", label: "Calendar", key: "c" },
   { code: "NEWS", label: "Headlines", key: "n" },
@@ -68,6 +69,9 @@ export function resolveCommand(input: string) {
   }
   if (parts.length === 2 && parts[0] === "NEWS" && symbolPattern.test(parts[1])) {
     return { code: "NEWS", label: `Headlines · ${parts[1]}`, symbol: parts[1] } as const;
+  }
+  if (parts.length === 2 && parts[0] === "FILE" && symbolPattern.test(parts[1])) {
+    return { code: "FILE", label: `Filings · ${parts[1]}`, symbol: parts[1] } as const;
   }
   const symbol = command.replace(/^\$/, "");
   if (symbolPattern.test(symbol)) return { code: "SECURITY", label: symbol } as const;

@@ -49,8 +49,9 @@ export function CommandBar() {
     focused && lookup.length >= 2 && (intent.code === "SECURITY" || intent.code === "UNKNOWN")
       ? `?q=${encodeURIComponent(lookup)}` : null, 280);
   const matches = value(search)?.results ?? [];
-  const options: Option[] = functions.filter((item) => item.code.startsWith(term));
-  if ((intent.code === "NEWS" || intent.code === "COMP") && term !== intent.code) {
+  const options: Option[] = functions.filter(item => item.code.startsWith(term))
+    .map(({ code, label }) => ({ code, label }));
+  if ((intent.code === "NEWS" || intent.code === "COMP" || intent.code === "FILE") && term !== intent.code) {
     options.push({ code: term, label: intent.label });
   }
   for (const match of matches.slice(0, 3)) {
@@ -66,6 +67,10 @@ export function CommandBar() {
   }, [active]);
 
   const open = useCallback((command: string) => {
+    if (command === "FILE") {
+      const current = resolveCommand(new URLSearchParams(location.search).get("cmd") ?? "");
+      if (current.code === "SECURITY") command = `FILE ${current.label}`;
+    }
     focusWorkspace();
     setQuery("");
     router.push(commandHref(command));

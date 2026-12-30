@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from .models import (
     Earnings,
+    FilingDocument,
     Filings,
     History,
     MarketResponse,
@@ -19,6 +20,7 @@ from .models import (
     ReleaseCalendar,
     RssFeed,
     SearchResults,
+    Submissions,
     TickerIndex,
     Timestamp,
     TreasuryRates,
@@ -39,6 +41,8 @@ class Cache[
     | SearchResults
     | TickerIndex
     | Filings
+    | Submissions
+    | FilingDocument
     | Observations
     | ReleaseCalendar
     | RssFeed
