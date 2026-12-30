@@ -10,6 +10,7 @@ type Responses = {
   bars: Schema["MarketResponse_History_"];
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
   screener: Schema["MarketResponse_ScreenerSnapshot_"];
+  compare: Schema["MarketResponse_ComparisonSnapshot_"];
   calendar: Schema["MarketResponse_CalendarSnapshot_"];
   portfolio: Schema["MarketResponse_PortfolioSnapshot_"];
   macro: Schema["MarketResponse_MacroDashboard_"];
@@ -77,7 +78,7 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if (!response.ok || !body.data) throw new Error();
         const { data, source, asOf, expiresAt, stale, refreshing, reason } = body;
         // Multi-source tables date stale readings in their own rows.
-        const snapshot = kind === "screener" || kind === "calendar" || kind === "portfolio";
+        const snapshot = kind === "screener" || kind === "compare" || kind === "calendar" || kind === "portfolio";
         if (stale && kind !== "macro" && !snapshot) {
           show({ status: "stale", data, source, asOf, staleSince: expiresAt,
             reason: reason ?? "Refresh unavailable.", retry: refreshing ? undefined : retry });

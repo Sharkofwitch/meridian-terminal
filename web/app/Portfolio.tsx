@@ -2,9 +2,10 @@
 
 import type { components } from "../lib/api";
 import { number, precision } from "../lib/format";
-import { failureMessage } from "../lib/panel";
+import { failureMessage, priceDelay } from "../lib/panel";
 import { useMarket, value } from "../lib/useMarket";
 import { commandHref, tickerCommand } from "./commands";
+import { ExportCSV } from "./ExportCSV";
 import { Panel, stamp } from "./Panel";
 import styles from "./Portfolio.module.css";
 import Link from "./WorkspaceLink";
@@ -65,17 +66,15 @@ export function Portfolio() {
       state={{ status: "empty", source: state.source, asOf: state.asOf,
         reason: disabled ? state.reason : "No positions configured." }}
       actions={<div className={styles.setup}>
-        {disabled && <p>Only on a private installation, set <code>PORTFOLIO_WEB=private</code> and restart
-          the web service. Everyone with access to it can see these positions.</p>}
+        {disabled && <p>Only on a private installation, set <code>PORTFOLIO_WEB=private</code> on the web service
+          for viewing and on both services for CSV. Restart the affected services.
+          Everyone with access can see these positions.</p>}
         <p>Copy <code>config/portfolio.example.json</code> to <code>config/portfolio.json</code> on the API host.
           Replace the placeholders with a ticker, quantity and optional cost per unit. Keep the file private.</p>
         {!disabled && <button className="action" onClick={state.retry}>Check again</button>}
       </div>} />;
   }
-  const delays = new Set(snapshot?.rows.flatMap(row =>
-    "quote" in row.valuation ? [row.valuation.quote.data.delay] : []));
-  const delay = delays.size > 1 && delays.has("End of day") ? "Delayed / end of day"
-    : delays.size > 1 ? "Delayed · lag varies" : [...delays][0];
+  const delay = priceDelay(snapshot?.rows.map(({ valuation }) => "quote" in valuation ? valuation.quote : valuation));
   return <Panel title="Positions" state={state} delay={delay}>
     {({ rows, totals }) => {
       if (!rows.length) return <p className="message">No positions at the last check.</p>;
@@ -104,8 +103,11 @@ export function Portfolio() {
             <td />
           </tr>)}</tfoot>
         </table>
-        <p className={styles.note}>Day change uses each listing’s previous close. Sessions can differ.
-          Totals stay in the quoted currency. Gains exclude dividends, fees and taxes.</p>
+        <div className={styles.summary}>
+          <p>Day change uses each listing’s previous close. Sessions can differ.
+            Totals stay in the quoted currency. Gains exclude dividends, fees and taxes.</p>
+          <ExportCSV view="portfolio" />
+        </div>
       </>;
     }}
   </Panel>;

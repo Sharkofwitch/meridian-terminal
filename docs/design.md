@@ -135,6 +135,10 @@ them cannot obscure their controls when the browser skips the blur.
   price and filing dates beside each issuer. On narrow screens show
   the price and the selected sort or filter metric, with a separate
   sort control and **All metrics** to expand the rows.
+- **Comparison:** paired ticker fields and list selectors above a shared
+  daily chart and a three-column metrics table. Use solid sage and dashed
+  ink in the plot and legend. Keep the date, index units and starting
+  basis visible. Stack chart, table and dated sources on a phone.
 - **Calendar:** group the next 14 Berlin dates by day with quiet
   countdowns, the original time and zone, and dated sources. A sage
   watchlist label marks earnings. `≈` identifies an approximate session
@@ -157,8 +161,10 @@ them cannot obscure their controls when the browser skips the blur.
 | `↑` / `↓`, Enter | select a suggestion and open it |
 | `AAPL` / `$DASH` / `NEWS NVDA` | security / ticker sharing a function code / ticker headlines |
 | `g d` / `g w` / `g p` / `g s` / `g m` / `g c` / `g n` / `g h` | `DASH` / `WATCH` / `PORT` / `SCREEN` / `MACRO` / `CAL` / `NEWS` / `HELP` |
+| `g v` | `COMP` (versus); `g c` stays with `CAL` |
+| `e` | Export CSV on `WATCH`, `SCREEN`, `COMP` or privately enabled `PORT` |
 | `1`–`7` on a security page | 1D, 1W, 1M, 6M, 1Y, 5Y, MAX |
-| `←` / `→`, Home / End on the plot | adjacent candles, first / latest candle |
+| `←` / `→`, Home / End on the plot | adjacent observations, first / latest observation |
 | Tab / Shift+Tab, Space | move through controls and formulas, activate a button |
 | `?` | open shortcut overlay |
 | Esc | dismiss an overlay or confirmation, leave a field, otherwise return to dashboard |

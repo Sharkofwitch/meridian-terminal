@@ -1,4 +1,4 @@
-.setup, .note, .notice, .source, .name, .label {
+.setup, .summary, .notice, .source, .name, .label {
   color: var(--ink-muted);
   font-size: 12px;
   font-weight: 400;
@@ -28,7 +28,8 @@
 .down { color: var(--down); }
 .table [data-stale=true] :is(.up, .down) { color: inherit; }
 .table tfoot { background: var(--paper); }
-.note { margin: 12px 8px 3px; }
+.summary { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; margin: 12px 8px 3px; }
+.summary p { flex: 1 1 55ch; }
 .label { display: none; }
 
 @media (max-width: 920px) {
@@ -48,5 +49,5 @@
   .source { padding-inline: 0; }
   .table tfoot tr { padding: 10px; }
   .table tfoot th { grid-column: 1 / -1; }
-  .note { margin-inline: 0; }
+  .summary { margin-inline: 0; }
 }

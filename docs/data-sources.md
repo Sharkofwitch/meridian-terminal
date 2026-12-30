@@ -181,6 +181,32 @@ dates and reason. Missing
 market data still allows filing-only measures; missing SEC coverage still
 allows market measures. See [refresh behaviour](architecture.md#data-flow-and-staleness-policy).
 
+### Comparison
+
+`COMP` uses the same Yahoo and EDGAR measures for two requested listings.
+It shows the actual high and low behind the 52-week distances and preserves
+the quoted currency or index unit. `SCREEN` still requires USD. Estimated
+cap and P/E require USD prices and covered US filings. Dividend yield
+requires an equity, ETF or mutual fund. Yahoo also returns zero-filled
+dividend columns for instruments such as currency pairs. Those cells
+stay empty. A price without filings still supports market measures.
+
+For the chart each ticker also uses the existing two-year daily bar cache
+(12 h). The comparison clips each series to 1, 3 or 12 calendar months
+back from its last session, intersects the exchange-local dates and
+requires two shared dates. No close is copied across a holiday or gap.
+For each listing `index(t) = 100 × (close(t) / first shared close)`. This
+aligns dates, not times of day. There is no FX conversion. Yahoo closes
+include split and dividend adjustments; the Stooq end-of-day fallback
+has unverified adjustments. Both price bases are labelled separately.
+The table and last common observation can differ in time and basis.
+
+Comparison CSV carries each indicator once per symbol (`kind=metrics`)
+and each plotted input and index (`kind=close`). `omitted` counts invalid
+bars removed from that source history before slicing. A missing line gets
+a `history` record with its reason. Exports follow the same provider limits,
+fallbacks and caches as [the API views](architecture.md#api-surface-data-service-v1).
+
 ## 4. FRED — macro series
 
 `FRED_API_KEY` enables the macro views. Set a [free personal key](https://fred.stlouisfed.org/docs/api/api_key.html)

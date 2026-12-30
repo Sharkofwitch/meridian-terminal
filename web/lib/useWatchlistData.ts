@@ -25,7 +25,7 @@ const QUOTE_POLL_MS = 60_000;
 const BARS_POLL_MS = 15 * 60_000;
 const RETRY_MS = 60_000;
 
-function chunks(symbols: string[], size: number): string[][] {
+export function chunks(symbols: string[], size = CHUNK): string[][] {
   const out: string[][] = [];
   for (let i = 0; i < symbols.length; i += size) out.push(symbols.slice(i, i + size));
   return out;

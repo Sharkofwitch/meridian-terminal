@@ -2,13 +2,14 @@
 
 import { useRef, useState } from "react";
 import { number } from "../lib/format";
-import { failureMessage } from "../lib/panel";
+import { failureMessage, priceDelay } from "../lib/panel";
 import {
   fields, filterRows, metrics, parseRange, reading, sortRows,
   type Direction, type Filters, type Metric, type Row, type SortKey,
 } from "../lib/screener";
 import { useMarket } from "../lib/useMarket";
 import { commandHref, tickerCommand } from "./commands";
+import { ExportCSV } from "./ExportCSV";
 import { Panel, stamp } from "./Panel";
 import styles from "./Screener.module.css";
 import Link from "./WorkspaceLink";
@@ -150,9 +151,7 @@ export function Screener() {
   const [expanded, setExpanded] = useState(false);
   const reverse = direction === "ascending" ? "descending" : "ascending";
   const arrow = direction === "ascending" ? "↑" : "↓";
-  const delays = [...new Set(loaded?.data.rows.flatMap(row =>
-    "data" in row.market ? [row.market.data.delay] : []) ?? [])];
-  const delay = delays.length === 1 ? delays[0] : delays.length ? "Delayed · lag varies" : undefined;
+  const delay = priceDelay(loaded?.data.rows.map(row => row.market));
   const matches = sortRows(filterRows(loaded?.data.rows ?? [], filters), sort, direction);
   const focus = sort === "symbol" || sort === "price"
     ? fields.find(key => key !== "price" && filters[key]) ?? "changePct" : sort;
@@ -167,13 +166,14 @@ export function Screener() {
     </th>;
   }
 
-  return <Panel title="Curated US stocks" state={state} delay={loaded ? delay : undefined}>
+  return <Panel title="Curated US stocks" state={state} delay={delay}>
     {({ rows }) => <>
       <div className={styles.toolbar}>
         <Ranges filters={filters} update={setFilters} />
         <div className={styles.count}>
           <span role="status">{matches.length} of {rows.length} stocks</span>
           <button className="action" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>All metrics</button>
+          <ExportCSV view="screener" symbols={matches.map(row => row.symbol)} />
         </div>
       </div>
       <div className={styles.mobileSort}>

@@ -1,10 +1,12 @@
 """Check both services. External provider requests require an explicit live flag."""
 
 import argparse
+import csv
 import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
@@ -19,6 +21,9 @@ parser.add_argument(
 parser.add_argument("--live-news", action="store_true", help="probe only the RSS feeds")
 parser.add_argument(
     "--live-screener", action="store_true", help="check the curated US stock snapshot"
+)
+parser.add_argument(
+    "--live-compare", action="store_true", help="compare two histories and their CSV"
 )
 parser.add_argument(
     "--live-calendar", action="store_true", help="check schedules and Yahoo earnings"
@@ -43,6 +48,8 @@ for path, status, source in (
     ("/api/sentiment?symbol=!bad", 422, "Meridian API"),
     ("/api/screener?wait=invalid", 422, "Meridian API"),
     ("/api/screener/AAPL", 404, "Meridian web"),
+    ("/api/compare?symbols=AAPL,AAPL", 422, "Meridian API"),
+    ("/api/export/compare.csv?symbols=AAPL", 422, "Meridian API"),
     # Invalid wait exercises the route without reading the positions file.
     ("/api/portfolio?wait=invalid", 422, "Meridian API"),
     ("/api/calendar?wait=invalid", 422, "Meridian API"),
@@ -172,6 +179,41 @@ if args.live or args.live_screener:
                     assert facts["data"]["marketCap"] > 0
             else:
                 assert facts["error"]["message"]
+
+if args.live or args.live_compare:
+    query = "?symbols=AAPL,MSFT&range=3m"
+    with urlopen(base + "/api/compare" + query + "&wait=true", timeout=22) as response:
+        body = json.load(response)
+        assert body["source"] and body["asOf"] and not body["stale"]
+        rows = body["data"]["rows"]
+        assert [row["symbol"] for row in rows] == ["AAPL", "MSFT"]
+        left, right = [row["history"]["data"]["points"] for row in rows]
+        assert len(left) >= 2 and [p["t"] for p in left] == [p["t"] for p in right]
+    with urlopen(base + "/api/export/compare.csv" + query, timeout=22) as response:
+        assert response.headers.get_content_type() == "text/csv"
+        source, stamp, text = response.read().decode().split("\r\n", 2)
+        assert source.startswith("# source: ") and stamp.startswith("# asOf: ")
+        records = list(csv.DictReader(StringIO(text)))
+        assert all(r["source"] and r["asOf"] and r["delay"] for r in records)
+        assert len(records) == 2 + 2 * len(left)
+        for row, points in zip(rows, (left, right), strict=True):
+            daily = [
+                r
+                for r in records
+                if r["symbol"] == row["symbol"] and r["kind"] == "close"
+            ]
+            for point, entry in zip(points, daily, strict=True):
+                assert entry["date"] == point["t"]
+                assert float(entry["close"]) == point["close"]
+                assert (
+                    float(entry["index100"])
+                    == point["index"]
+                    == 100 * (point["close"] / points[0]["close"])
+                )
+        print(
+            f"/api/compare{query} · {body['asOf']} · {len(left)} shared dates · "
+            f"{len(records)} CSV records · both series match"
+        )
 
 if args.live or args.live_news:
     for query in ("topic=market", "symbol=NVDA"):
