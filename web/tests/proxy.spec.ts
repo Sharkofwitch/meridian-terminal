@@ -11,6 +11,8 @@ test("the proxy contacts the API only for documented paths with the shared key",
     "/macro/dashboard?wait=true", "/macro/DGS2", "/macro/DFF", "/macro/DFEDTARU",
     "/news", "/news?topic=market", "/news?symbol=%5EGSPC&wait=true", "/sentiment?symbol=NVDA",
     "/screener", "/screener?wait=true",
+    "/compare?symbols=AMD,MSFT&range=3m", "/export/screener.csv",
+    "/export/watchlist.csv?symbols=AAPL", "/export/compare.csv?symbols=AAPL,MSFT",
     "/calendar", "/calendar?wait=true", "/earnings?symbols=ALFA,BETA&wait=true",
   ];
   const rejected = [
@@ -23,6 +25,8 @@ test("the proxy contacts the API only for documented paths with the shared key",
     "/screener/extra", "/screener%2FAAPL", "/screeners",
     "/calendar/extra", "/calendar%2Fextra", "/calendars", "/earnings/AAPL", "/earning",
     "/portfolio/extra", "/portfolios", "/portfolio%2Fextra",
+    "/compare/AAPL", "/export", "/export/portfolio", "/export/%70ortfolio.csv",
+    "/export/portfolio.csv/extra", "/export%2Fportfolio.csv", "/export/arbitrary.csv",
   ];
   const received: { path: string; key: string | null }[] = [];
   const original = globalThis.fetch;
@@ -50,6 +54,60 @@ test("the proxy contacts the API only for documented paths with the shared key",
     if (previous === undefined) delete process.env.API_SHARED_SECRET;
     else process.env.API_SHARED_SECRET = previous;
   }
+});
+
+test("private CSV checks the web opt-in before contacting the API and forwards only safe headers", async () => {
+  const mode = process.env.PORTFOLIO_WEB;
+  const key = process.env.API_SHARED_SECRET;
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (input, init) => {
+    calls++;
+    expect(new URL(String(input)).pathname).toBe("/export/portfolio.csv");
+    expect(init?.cache).toBe("no-store");
+    return new Response("sample", { headers: {
+      "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "inline", "X-Leak": "no",
+    } });
+  };
+  try {
+    process.env.API_SHARED_SECRET = "test";
+    const request = new Request("http://localhost/api/export/portfolio.csv?PORTFOLIO_WEB=private", {
+      headers: { PORTFOLIO_WEB: "private" },
+    });
+    for (const setting of ["", "true", "PRIVATE"]) {
+      process.env.PORTFOLIO_WEB = setting;
+      const disabled = await GET(request);
+      expect((await disabled.json()).error.code).toBe("not_configured");
+      expect(disabled.headers.get("cache-control")).toContain("no-store");
+    }
+    expect(calls).toBe(0);
+    process.env.PORTFOLIO_WEB = "private";
+    const response = await GET(request);
+    expect(calls).toBe(1);
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="meridian-portfolio.csv"');
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("x-leak")).toBeNull();
+    expect(await response.text()).toBe("sample");
+  } finally {
+    globalThis.fetch = original;
+    if (mode === undefined) delete process.env.PORTFOLIO_WEB;
+    else process.env.PORTFOLIO_WEB = mode;
+    if (key === undefined) delete process.env.API_SHARED_SECRET;
+    else process.env.API_SHARED_SECRET = key;
+  }
+});
+
+test("the running proxy serves CSV for an empty selection and JSON for invalid input", async ({ request }) => {
+  const empty = await request.get("/api/export/watchlist.csv?symbols=");
+  expect(empty.status()).toBe(200);
+  expect(empty.headers()["content-type"]).toContain("text/csv");
+  expect(empty.headers()["content-disposition"]).toContain("meridian-watchlist.csv");
+  expect(await empty.text()).toMatch(/^# source: .+\r\n# asOf: .+\r\nsymbol,.*source,asOf/);
+  const invalid = await request.get("/api/export/compare.csv?symbols=ALFA,ALFA");
+  expect(invalid.status()).toBe(422);
+  expect(invalid.headers()["content-disposition"]).toBeUndefined();
+  expect((await invalid.json()).error.message).toBeTruthy();
 });
 
 test("the portfolio proxy requires explicit private access on the web server", async () => {

@@ -50,7 +50,9 @@ export function CommandBar() {
       ? `?q=${encodeURIComponent(lookup)}` : null, 280);
   const matches = value(search)?.results ?? [];
   const options: Option[] = functions.filter((item) => item.code.startsWith(term));
-  if (intent.code === "NEWS" && term !== "NEWS") options.push({ code: term, label: intent.label });
+  if ((intent.code === "NEWS" || intent.code === "COMP") && term !== intent.code) {
+    options.push({ code: term, label: intent.label });
+  }
   for (const match of matches.slice(0, 3)) {
     const code = tickerCommand(match.symbol);
     if (!options.some(item => item.code === code)) {
@@ -93,6 +95,9 @@ export function CommandBar() {
       } else if (!editing && !ctrl) {
         if (key === "?") showShortcuts();
         if (key === "escape") open("DASH");
+        if (key === "e" && !event.repeat && !event.shiftKey) {
+          document.querySelector<HTMLButtonElement>('#workspace button[aria-keyshortcuts="e"]')?.click();
+        }
         if (performance.now() < prefixUntil) {
           const target = functions.find(item => item.key === key);
           if (target) open(target.code);

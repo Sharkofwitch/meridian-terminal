@@ -1,5 +1,6 @@
 import Link from "./WorkspaceLink";
 import { Calendar } from "./Calendar";
+import { Comparison } from "./Comparison";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
 import { Macro } from "./Macro";
 import { News } from "./News";
@@ -35,6 +36,7 @@ export default async function Page(props: PageProps<"/">) {
   const directory = help ? [
     ...functions,
     { code: "NEWS NVDA", label: "Headlines for one ticker" },
+    { code: "COMP AAPL MSFT 3M", label: "Compare two tickers over 1M, 3M or 1Y" },
     { code: "AAPL", label: "Quote, chart, filings and ratios" },
     { code: "$DASH", label: "Use $ for a ticker that shares a command" },
   ] : functions.filter(item => item.code !== code);
@@ -93,6 +95,9 @@ export default async function Page(props: PageProps<"/">) {
         {watch && <Watchlist />}
         {code === "PORT" && <Portfolio />}
         {code === "SCREEN" && <Screener />}
+        {command.code === "COMP" && <Comparison key={`${command.first},${command.second}`}
+          first={command.first} second={command.second} range={command.range ?? "3m"}
+          invalidAt={command.range ? undefined : local.asOf} />}
         {code === "CAL" && <Calendar />}
         {macro && <Macro />}
         {code === "NEWS" && <News symbol={"symbol" in command ? command.symbol : undefined} />}

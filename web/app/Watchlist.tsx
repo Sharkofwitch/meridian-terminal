@@ -3,6 +3,7 @@
 import Link from "./WorkspaceLink";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { number, precision } from "../lib/format";
+import { priceDelay } from "../lib/panel";
 import { useWatchlist } from "../lib/useWatchlist";
 import { useWatchlistData, type RowData } from "../lib/useWatchlistData";
 import {
@@ -11,6 +12,7 @@ import {
   type WatchlistEntry,
 } from "../lib/watchlist";
 import { commandHref, tickerCommand } from "./commands";
+import { download, ExportCSV } from "./ExportCSV";
 import { Panel, stamp } from "./Panel";
 
 function Sparkline({ closes, label }: { closes: number[]; label: string }) {
@@ -274,15 +276,7 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
       setError(caught instanceof Error ? caught.message : "Export failed.");
       return;
     }
-    const blob = new Blob([text], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "meridian-watchlist.json";
-    link.click();
-    URL.revokeObjectURL(url);
+    download(text, "application/json", "meridian-watchlist.json");
     report(`Exported ${entries.length} ${entries.length === 1 ? "symbol" : "symbols"} as JSON.`);
   }
 
@@ -336,6 +330,7 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
             cancelClear();
           }
         }}>
+          <ExportCSV view="watchlist" symbols={entries?.map(entry => entry.symbol) ?? []} />
           <button className="action" onClick={exportFile} disabled={!entries?.length}>
             Export JSON
           </button>
@@ -402,8 +397,9 @@ export function Watchlist({ manage = true }: { manage?: boolean }) {
     return row?.quote?.status === "stale" || row?.history?.status === "stale";
   }).length;
 
+  const delay = priceDelay(Object.values(rows).flatMap(row => [row.quote, row.history]));
   return (
-    <Panel title="Watchlist" toolbar={toolbar} state={state}>
+    <Panel title="Watchlist" toolbar={toolbar} state={state} delay={delay}>
       {(list) =>
         list.length ? (
           <>

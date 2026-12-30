@@ -15,13 +15,17 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
+from . import exports
 from .calendar import calendar
+from .compare import compare
 from .fundamentals import Fundamentals
 from .macro import SERIES, Macro
 from .market import Market
 from .models import (
     CalendarSnapshot,
     CompanyFacts,
+    ComparisonRange,
+    ComparisonSnapshot,
     Earnings,
     Envelope,
     Failure,
@@ -42,14 +46,14 @@ from .models import (
 )
 from .news import News
 from .portfolio import portfolio
-from .providers import SourceError, failure
+from .providers import SourceError, failure, read_or_failure
 from .providers.edgar import Edgar
 from .providers.finbert import MODEL, FinBERT
 from .providers.macro import MacroSources
 from .providers.news import GoogleRSS, YahooRSS
 from .providers.stooq import Stooq
 from .providers.yahoo import Yahoo
-from .screener import screener
+from .screener import UNIVERSE, screener
 from .security import (
     COARSE_RATE_LIMIT,
     EdgeLimiter,
@@ -139,7 +143,7 @@ async def protect(
         if wait:
             return edge_error(429, "Too many requests.", wait)
     response = await call_next(request)
-    if request.url.path == "/portfolio":
+    if request.url.path == "/portfolio" or request.url.path.startswith("/export/"):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -213,22 +217,18 @@ async def quote(
     return await service.quote(normalize(symbol), wait)
 
 
-async def batch[T: Quote | History | Earnings](
-    symbols: str, fetch: Callable[[str], Awaitable[MarketResponse[T]]]
-) -> Envelope[list[MarketResponse[T] | Failure]]:
-    """One reading per symbol, in request order; a failure is an entry,
-    not the whole response, so callers map entries back by position."""
+def tickers(symbols: str) -> list[str]:
     unique = list(dict.fromkeys(normalize(raw) for raw in symbols.split(",")))
     if len(unique) > 10:
         raise HTTPException(422, "Request at most ten symbols at a time.")
+    return unique
 
-    async def one(symbol: str) -> MarketResponse[T] | Failure:
-        try:
-            return await fetch(symbol)
-        except SourceError as exc:
-            return failure(exc)
 
-    data = await asyncio.gather(*(one(symbol) for symbol in unique))
+async def batch[T: Quote | History | Earnings](
+    symbols: list[str], fetch: Callable[[str], Awaitable[MarketResponse[T]]]
+) -> Envelope[list[MarketResponse[T] | Failure]]:
+    """Keep failures in request order so callers can identify missing symbols."""
+    data = await asyncio.gather(*(read_or_failure(fetch(symbol)) for symbol in symbols))
     return Envelope(
         data=data,
         source="Meridian API",
@@ -241,14 +241,14 @@ async def batch[T: Quote | History | Earnings](
 async def quotes(
     service: Service, symbols: str, wait: bool = False
 ) -> Envelope[list[MarketResponse[Quote] | Failure]]:
-    return await batch(symbols, lambda symbol: service.quote(symbol, wait))
+    return await batch(tickers(symbols), lambda symbol: service.quote(symbol, wait))
 
 
 @routes.get("/earnings")
 async def earnings(
     service: Service, symbols: str, wait: bool = False
 ) -> Envelope[list[MarketResponse[Earnings] | Failure]]:
-    return await batch(symbols, lambda symbol: service.earnings(symbol, wait))
+    return await batch(tickers(symbols), lambda symbol: service.earnings(symbol, wait))
 
 
 @routes.get("/bars")
@@ -258,7 +258,9 @@ async def bars_batch(
     period: Annotated[Range, Query(alias="range")] = "1m",
     wait: bool = False,
 ) -> Envelope[list[MarketResponse[History] | Failure]]:
-    return await batch(symbols, lambda symbol: service.bars(symbol, period, wait))
+    return await batch(
+        tickers(symbols), lambda symbol: service.bars(symbol, period, wait)
+    )
 
 
 @routes.get("/bars/{symbol}")
@@ -287,6 +289,66 @@ async def screen(
     request: Request, service: Service, wait: bool = False
 ) -> MarketResponse[ScreenerSnapshot]:
     return await screener(service, request.app.state.fundamentals, wait)
+
+
+def pair(symbols: str) -> tuple[str, str]:
+    items = tickers(symbols)
+    if symbols.count(",") != 1 or len(items) != 2:
+        raise HTTPException(422, "Enter two different tickers.")
+    return items[0], items[1]
+
+
+@routes.get("/compare")
+async def comparison(
+    request: Request,
+    service: Service,
+    symbols: str,
+    period: Annotated[ComparisonRange, Query(alias="range")] = "3m",
+    wait: bool = False,
+) -> MarketResponse[ComparisonSnapshot]:
+    return await compare(
+        service, request.app.state.fundamentals, pair(symbols), period, wait
+    )
+
+
+@routes.get("/export/compare.csv", response_class=exports.CSVResponse)
+async def export_compare(
+    request: Request,
+    service: Service,
+    symbols: str,
+    period: Annotated[ComparisonRange, Query(alias="range")] = "3m",
+) -> exports.CSVResponse:
+    return exports.compare(await comparison(request, service, symbols, period, True))
+
+
+@routes.get("/export/watchlist.csv", response_class=exports.CSVResponse)
+async def export_watchlist(service: Service, symbols: str) -> exports.CSVResponse:
+    selected = tickers(symbols) if symbols else []
+    data = await batch(selected, lambda symbol: service.quote(symbol, True))
+    return exports.watchlist(selected, data)
+
+
+@routes.get("/export/screener.csv", response_class=exports.CSVResponse)
+async def export_screener(
+    request: Request, service: Service, symbols: str | None = None
+) -> exports.CSVResponse:
+    selected = list(UNIVERSE)
+    if symbols is not None:
+        selected = tickers(symbols) if symbols else []
+    if not set(selected).issubset(UNIVERSE):
+        raise HTTPException(422, "Select only tickers from the screener.")
+    return exports.screener(
+        await screener(service, request.app.state.fundamentals, True, selected)
+    )
+
+
+@routes.get("/export/portfolio.csv", response_class=exports.CSVResponse)
+async def export_portfolio(service: Service) -> exports.CSVResponse:
+    if os.getenv("PORTFOLIO_WEB") != "private":
+        raise SourceError(
+            "Meridian API", "Portfolio export is off.", code="not_configured"
+        )
+    return exports.portfolio(await portfolio(service, True))
 
 
 @routes.get("/calendar")

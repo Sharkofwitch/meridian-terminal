@@ -31,7 +31,7 @@
   width: 7px; height: 7px; transform: rotate(45deg);
   border-right: 1.5px solid var(--sage-deep); border-bottom: 1.5px solid var(--sage-deep);
 }
-.count { font-weight: 550; color: var(--sage-deep); }
+.count { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 550; color: var(--sage-deep); }
 .applied { margin-top: 12px; align-items: center; gap: 8px; }
 .applied button { min-height: 32px; font-size: 13px; }
 .applied button:not(:last-child) { background: var(--sage-tint); padding: 4px 10px; border-radius: 7px; color: var(--sage-deep); }
@@ -63,12 +63,12 @@
 .guide { padding: 10px 6px 0; }
 .guide summary { cursor: pointer; color: var(--sage-deep); width: fit-content; padding-block: 6px; }
 .guide p { max-width: 85ch; margin-block: 6px; }
-.mobileSort, .mobileLabel, .count button { display: none; }
+.mobileSort, .mobileLabel, .count > button { display: none; }
 
 @media (max-width: 1120px) {
   .mobileSort { display: flex; margin-block: 12px; }
-  .count { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-  .count button { display: inline-flex; }
+  .count { justify-content: space-between; }
+  .count > button { display: inline-flex; }
   .mobileSort label { flex: 0 1 216px; }
   .mobileSort select { width: 100%; }
   .mobileSort button { min-width: 42px; }

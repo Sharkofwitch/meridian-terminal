@@ -167,8 +167,10 @@ Vercel frontend uses the same two server-side environment variables.
 For the [optional portfolio](../README.md#private-portfolio), the API
 reads `config/portfolio.json` from a separate read-only mount. It sits
 outside the SQLite volume. Leave `PORTFOLIO_WEB` unset on any frontend
-that other people can access. The API key grants access to the positions
-even when the web view is disabled.
+that other people can access. The API key grants JSON access to the
+positions even when the web view is disabled. CSV requires the explicit
+private setting on both the web and API processes. Compose supplies it
+to both from the same variable.
 
 ## Backup the SQLite volume
 

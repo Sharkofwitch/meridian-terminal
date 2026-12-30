@@ -1,29 +1,25 @@
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Sequence
 from datetime import timedelta
 
 from .fundamentals import Fundamentals
 from .market import Market
 from .models import (
+    ComparisonRow,
+    ComparisonSnapshot,
     Failure,
     Filings,
+    IndexedHistory,
     MarketResponse,
     ScreenerSnapshot,
     ScreenFacts,
     ScreenQuote,
     ScreenRow,
 )
-from .providers import SourceError, failure
+from .providers import SourceError, failure, read_or_failure
 from .ratios import market_cap, ratios
 
 UNIVERSE = ("AAPL", "AMD", "AMGN", "COST", "DIS", "HD", "KO", "MCD", "MSFT", "NVDA")
-
-
-async def _read[T](request: Awaitable[T]) -> T | Failure:
-    try:
-        return await request
-    except SourceError as exc:
-        return failure(exc)
 
 
 def _annual(
@@ -44,6 +40,8 @@ def _annual(
     note = None
     if multiple:
         note = "Multiple listings share this CIK."
+    elif quote and quote.currency != "USD":
+        note = "Price ratios require a USD quote."
     elif any(split > fy.end for split in splits):
         note = "A split changed the price basis after year-end."
     elif quote and quote.asOf.isoformat()[:10] < fy.filed.isoformat():
@@ -71,23 +69,50 @@ def _annual(
     )
 
 
-async def screener(
-    market: Market, fundamentals: Fundamentals, wait: bool
-) -> MarketResponse[ScreenerSnapshot]:
+async def screen_rows(
+    market: Market,
+    fundamentals: Fundamentals,
+    symbols: Sequence[str],
+    wait: bool,
+    *,
+    usd_only: bool,
+) -> list[ScreenRow]:
     # Staggered starts and late retries must not schedule separate browser refreshes.
-    expiry = market.screen_batch_expiry(UNIVERSE)
+    expiry = market.screen_batch_expiry(symbols)
 
     async def row(symbol: str) -> ScreenRow:
         prices, report = await asyncio.gather(
-            _read(market.screen(symbol, expiry, wait)),
-            _read(fundamentals.report(symbol, wait)),
+            read_or_failure(market.screen(symbol, expiry, wait)),
+            read_or_failure(fundamentals.report(symbol, wait)),
         )
+        if (
+            usd_only
+            and isinstance(prices, MarketResponse)
+            and prices.data.currency != "USD"
+        ):
+            prices = failure(
+                SourceError(prices.source, "The screener requires USD prices.", 502)
+            )
         return ScreenRow(symbol=symbol, market=prices, facts=_annual(report, prices))
 
-    rows = await asyncio.gather(*(row(symbol) for symbol in UNIVERSE))
+    return await asyncio.gather(*(row(symbol) for symbol in symbols))
+
+
+def assemble[T: ScreenerSnapshot | ComparisonSnapshot](
+    market: Market, data: T
+) -> MarketResponse[T]:
     now = market.screens.now()
-    inputs = [part for item in rows for part in (item.market, item.facts)]
-    source = f"{market.primary.name} + {fundamentals.provider.name}"
+    inputs: list[
+        MarketResponse[ScreenQuote]
+        | MarketResponse[ScreenFacts]
+        | MarketResponse[IndexedHistory]
+        | Failure
+    ] = []
+    for row in data.rows:
+        inputs.extend((row.market, row.facts))
+        if isinstance(row, ComparisonRow):
+            inputs.append(row.history)
+    source = " + ".join(dict.fromkeys(part.source for part in inputs)) or "Meridian"
     readings = [part for part in inputs if isinstance(part, MarketResponse)]
     retries = [
         max(60, part.error.retryAfter or 0)
@@ -95,7 +120,15 @@ async def screener(
         if isinstance(part, Failure)
         and part.error.code not in {"not_found", "not_configured"}
     ]
-    if not readings:
+    if inputs and not readings:
+        if isinstance(data, ComparisonSnapshot) and all(
+            isinstance(row.market, Failure)
+            and row.market.error.code == "not_found"
+            and isinstance(row.history, Failure)
+            and row.history.error.code == "not_found"
+            for row in data.rows
+        ):
+            raise SourceError(source, "Neither ticker has price coverage.", 404)
         raise SourceError(
             source,
             "Prices and annual filings unavailable.",
@@ -107,11 +140,21 @@ async def screener(
         retries.append(60)
     due = [part.expiresAt for part in readings if not part.stale]
     due.extend(now + timedelta(seconds=retry) for retry in retries)
-    return MarketResponse[ScreenerSnapshot](
-        data=ScreenerSnapshot(rows=rows),
+    return MarketResponse[T](
+        data=data,
         source=f"{source} · assembled",
         asOf=now,
-        expiresAt=min(due),
+        expiresAt=min(due, default=now + timedelta(minutes=15)),
         stale=stale,
         refreshing=any(part.refreshing for part in readings),
     )
+
+
+async def screener(
+    market: Market,
+    fundamentals: Fundamentals,
+    wait: bool,
+    symbols: Sequence[str] = UNIVERSE,
+) -> MarketResponse[ScreenerSnapshot]:
+    rows = await screen_rows(market, fundamentals, symbols, wait, usd_only=True)
+    return assemble(market, ScreenerSnapshot(rows=rows))

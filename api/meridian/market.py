@@ -30,7 +30,7 @@ def _slice(history: History, period: Range) -> History:
         start = sessions[-count:][0]
     else:
         last = bars[-1].t
-        months = {"1m": 1, "6m": 6, "1y": 12, "5y": 60}[period]
+        months = {"1m": 1, "3m": 3, "6m": 6, "1y": 12, "5y": 60}[period]
         year, month = divmod(last.year * 12 + last.month - 1 - months, 12)
         day = min(last.day, calendar.monthrange(year, month + 1)[1])
         start = date(year, month + 1, day).isoformat()

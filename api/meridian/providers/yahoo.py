@@ -111,7 +111,7 @@ class Yahoo:
 
     def _load(
         self, symbol: str, window: Window | Literal["quote", "screen"]
-    ) -> tuple[Instrument, Any]:
+    ) -> tuple[Instrument, Any, str | None]:
         intraday = window == "intraday"
         adjusted = not intraday and window not in ("quote", "screen")
         period = {"quote": "5d", "intraday": "1mo", "screen": "2y"}.get(window, window)
@@ -151,21 +151,20 @@ class Yahoo:
             if isinstance(minutes, int) and minutes > 0
             else "Delayed · lag varies"
         )
+        kind = meta.get("instrumentType")
         instrument = Instrument(
             name=meta.get("longName") or meta.get("shortName"),
             exchange=meta.get("fullExchangeName") or meta.get("exchangeName"),
-            currency="points"
-            if meta.get("instrumentType") == "INDEX"
-            else meta["currency"],
+            currency="points" if kind == "INDEX" else meta["currency"],
             symbol=symbol,
             source=self.name,
             asOf=as_of,
             delay=delay,
         )
-        return instrument, frame
+        return instrument, frame, kind
 
     def quote(self, symbol: str) -> Quote:
-        instrument, frame = self._load(symbol, "quote")
+        instrument, frame, _ = self._load(symbol, "quote")
         # A bad open/high/low must not suppress two independently valid closes.
         prices = closes.validate_python([row.Close for row in frame.itertuples()][-2:])
         return Quote.from_closes(instrument, prices)
@@ -227,9 +226,7 @@ class Yahoo:
         )
 
     def screen(self, symbol: str) -> ScreenQuote:
-        instrument, frame = self._load(symbol, "screen")
-        if instrument.currency != "USD":
-            raise SourceError(self.name, "The screener requires USD prices.", 502)
+        instrument, frame, kind = self._load(symbol, "screen")
         dates: list[date] = [t.date() for t in frame.index]
         # Never treat a move across a hole in the history as one day's change.
         start = 0
@@ -271,10 +268,17 @@ class Yahoo:
                 high, low = max(highs), min(lows)
             year = dates[-1] - timedelta(days=365)
             cash = column("Dividends", bisect_right(dates, year))
-            if dates[start] <= year and cash:
+            # Yahoo also sends a column of zeros for FX, crypto and futures.
+            if (
+                dates[start] <= year
+                and cash
+                and kind in ("EQUITY", "ETF", "MUTUALFUND")
+            ):
                 yield_pct = 100 * sum(cash) / quote.price
         return ScreenQuote(
             **quote.model_dump(),
+            high52=high,
+            low52=low,
             fromHigh=100 * (quote.price - high) / high if high else None,
             fromLow=100 * (quote.price - low) / low if low else None,
             dividendYield=yield_pct,
@@ -284,7 +288,7 @@ class Yahoo:
         )
 
     def prices(self, symbol: str, window: Window) -> History:
-        instrument, frame = self._load(symbol, window)
+        instrument, frame, _ = self._load(symbol, window)
         intraday = window == "intraday"
         bars = []
         for row in frame.itertuples():

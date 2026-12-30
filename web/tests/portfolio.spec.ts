@@ -69,7 +69,33 @@ test("PORT opens setup instructions when the private file is empty", async ({ pa
   await expect(panel).toContainText("portfolio.example.json");
   await expect(panel).toContainText(/Local portfolio.*21:15 UTC/);
   await expect(panel.getByRole("table")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Export CSV" })).toHaveCount(0);
   await capture(page, info, "portfolio-empty");
+});
+
+test("PORT exports only through the private route and removes the control when access is off", async ({ page }) => {
+  let enabled = true, calls = 0;
+  await page.route("**/api/portfolio*", route => enabled ? route.fulfill({ json: portfolio() })
+    : route.fulfill({ status: 503, json: { source: "Meridian web", asOf: now,
+      error: { code: "not_configured", message: "Portfolio access is off." } } }));
+  await page.route("**/api/export/portfolio.csv*", route => {
+    calls++;
+    expect(new URL(route.request().url()).search).toBe("");
+    return route.fulfill({ contentType: "text/csv",
+      body: `# source: ${source}\r\n# asOf: ${now}\r\nsymbol,quantity\r\nALFA,2.5\r\n` });
+  });
+  await page.goto("/?cmd=PORT");
+  const button = page.getByRole("button", { name: "Export CSV" });
+  await expect(button).toBeEnabled();
+  const pending = page.waitForEvent("download");
+  await page.keyboard.press("e");
+  expect((await pending).suggestedFilename()).toBe("meridian-portfolio.csv");
+  enabled = false;
+  await page.reload();
+  await expect(page.getByText("Portfolio access is off.")).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await page.keyboard.press("e");
+  expect(calls).toBe(1);
 });
 
 test("g p shows position values, dated quote sources, units and currency totals", async ({ page }, info) => {

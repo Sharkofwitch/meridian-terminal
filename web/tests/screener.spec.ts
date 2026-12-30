@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { snapshot } from "./screener";
 
 const failure = {
@@ -18,6 +19,28 @@ async function apply(page: Page, field: string, min: string, max: string) {
   await page.getByLabel("Maximum").fill(max);
   await page.getByRole("button", { name: "Apply", exact: true }).click();
 }
+
+test("SCREEN exports the filtered, sorted selection with the keyboard", async ({ page }) => {
+  await page.route("**/api/screener*", route => route.fulfill({ json: snapshot() }));
+  const csv = "# source: Sample prices\r\n# asOf: 2026-03-09T15:40:00Z\r\nsymbol,price\r\nBETA,9.5\r\nELM,45.8\r\nALFA,100\r\n";
+  await page.route("**/api/export/screener.csv?*", route => {
+    expect(new URL(route.request().url()).searchParams.get("symbols")).toBe("BETA,ELM,ALFA");
+    return route.fulfill({ contentType: "text/csv", body: csv });
+  });
+  await page.goto("/?cmd=SCREEN");
+  await apply(page, "price", "", "100");
+  if (await page.getByLabel("Sort by").isVisible()) await page.getByLabel("Sort by").selectOption("price");
+  else await page.getByRole("button", { name: "Price", exact: true }).click();
+  const button = page.getByRole("button", { name: "Export CSV" });
+  await button.focus();
+  const pending = page.waitForEvent("download");
+  await page.keyboard.press("e");
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe("meridian-screener.csv");
+  expect(await readFile(await file.path(), "utf8")).toBe(csv);
+  await apply(page, "price", "1000", "");
+  await expect(button).toBeDisabled();
+});
 
 test("SCREEN filters and sorts locally, clears empty results and links to a security", async ({ page }, info) => {
   let calls = 0;

@@ -1,7 +1,9 @@
+import csv
 import json
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -73,6 +75,49 @@ def test_missing_or_empty_file_has_no_holdings_or_lookups(
         assert body["source"] and body["asOf"] and not body["stale"]
     assert client.post("/portfolio").status_code == 405
     provider.quote.assert_not_called()
+
+
+def test_csv_requires_private_web_opt_in_even_with_api_key(
+    api: tuple[TestClient, Mock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, provider = api
+    path = "/export/portfolio.csv"
+    FILE.write_text(
+        '[{"symbol":"ALFA","quantity":2.5,"costBasis":8},{"symbol":"VOID","quantity":2}]'
+    )
+    for mode in ("", "true", "PRIVATE"):
+        monkeypatch.setenv("PORTFOLIO_WEB", mode)
+        denied = client.get(
+            path + "?PORTFOLIO_WEB=private", headers={"PORTFOLIO_WEB": "private"}
+        )
+        assert (
+            denied.status_code == 503
+            and denied.json()["error"]["code"] == "not_configured"
+        )
+        assert (
+            "ALFA" not in denied.text and "no-store" in denied.headers["cache-control"]
+        )
+    provider.quote.assert_not_called()
+    monkeypatch.setenv("PORTFOLIO_WEB", "private")
+    response = client.get(path)
+    assert (
+        "private" in response.headers["cache-control"]
+        and "no-store" in response.headers["cache-control"]
+    )
+    assert response.headers["content-type"].startswith("text/csv")
+    source, stamp, body = response.text.split("\r\n", 2)
+    assert source.startswith("# source: Local portfolio") and stamp.startswith(
+        "# asOf: "
+    )
+    alfa, missing = csv.DictReader(StringIO(body))
+    assert alfa["symbol"] == "ALFA" and float(alfa["quantity"]) == 2.5
+    assert alfa["source"] == "Sample" and alfa["asOf"] and alfa["delay"]
+    assert float(alfa["value"]) == 30 and float(alfa["gainPct"]) == 50
+    assert not missing["value"] and missing["issue"]
+    FILE.write_text("[]")
+    assert not list(csv.DictReader(StringIO(client.get(path).text.split("\r\n", 2)[2])))
+    FILE.write_text("invalid")
+    assert client.get(path).json()["error"]["code"] == "invalid_portfolio"
 
 
 def test_positions_share_quotes_and_total_by_currency_before_rounding(

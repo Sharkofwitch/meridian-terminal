@@ -1,22 +1,17 @@
 import {
-  CandlestickSeries, ColorType, createChart, createTextWatermark, HistogramSeries, LineSeries, LineStyle,
+  CandlestickSeries, createTextWatermark, HistogramSeries, LineSeries, LineStyle,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo } from "react";
 import type { components } from "../lib/api";
 import { number, precision } from "../lib/format";
 import { ema, macd, rsi, sma } from "../lib/indicators";
 import { stamp } from "./Panel";
 import type { Indicator } from "./Security";
+import { ChartCredit, type Plot, usePlot } from "./usePlot";
 
 type History = components["schemas"]["History"];
 type Props = { series: History; selected: Indicator[] };
-
-function watchTheme(change: () => void) {
-  const observer = new MutationObserver(change);
-  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
-  return () => observer.disconnect();
-}
 
 function studies({ bars, priorCloses = [] }: History, selected: Indicator[]) {
   const closes = priorCloses.concat(bars.map((bar) => bar.c));
@@ -37,41 +32,14 @@ function studies({ bars, priorCloses = [] }: History, selected: Indicator[]) {
 
 export default function PriceChart({ series, selected }: Props) {
   const { bars, interval, currency } = series;
-  const plot = useRef<HTMLDivElement>(null);
-  const followingPointer = useRef(false);
-  const [cursor, setCursor] = useState<number | null>(null);
-  const last = bars.length - 1;
-  const index = cursor !== null && bars[cursor] ? cursor : last;
-  const currentIndex = useEffectEvent(() => index);
-  const bar = bars[index];
-  const digits = precision(bars[last].c);
+  const digits = precision(bars.at(-1)!.c);
   const lines = useMemo(() => studies(series, selected), [series, selected]);
-  const theme = useSyncExternalStore(watchTheme, () => document.documentElement.dataset.theme, () => "light");
   const intraday = interval === "5m";
   const hasVolume = bars.some((b) => b.v !== null);
   const extraPanes = Number(lines.has("RSI 14")) + Number(lines.has("MACD"));
 
-  useEffect(() => {
-    const host = plot.current!;
-    const style = getComputedStyle(host);
-    const token = (name: string) => style.getPropertyValue(`--${name}`).trim();
-    const up = token("up"), down = token("down"), grid = token("line"), accent = token("sage-deep");
-    const crosshair = { color: token("sage"), labelBackgroundColor: accent };
-    const chart = createChart(host, {
-      autoSize: true,
-      layout: {
-        background: { type: ColorType.Solid, color: token("paper-raised") },
-        textColor: token("ink-muted"), fontFamily: style.fontFamily, fontSize: 12,
-        panes: { separatorColor: grid, enableResize: false },
-        attributionLogo: false,
-      },
-      grid: { vertLines: { visible: false }, horzLines: { color: grid, style: LineStyle.Dotted } },
-      crosshair: { vertLine: crosshair, horzLine: crosshair },
-      rightPriceScale: { borderColor: grid, entireTextOnly: true },
-      timeScale: { borderColor: grid, timeVisible: intraday, secondsVisible: false,
-        minBarSpacing: 0.001, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },
-      handleScroll: { vertTouchDrag: false },
-    });
+  const draw = useCallback(({ chart, token, fontFamily }: Plot) => {
+    const up = token("up"), down = token("down"), accent = token("sage-deep");
     const times = bars.map(({ t }) => (Date.parse(t) / 1000) as UTCTimestamp);
     const priceFormat = { type: "price" as const, precision: digits, minMove: 10 ** -digits };
     const candles = chart.addSeries(CandlestickSeries, {
@@ -112,50 +80,13 @@ export default function PriceChart({ series, selected }: Props) {
       pane.setStretchFactor(i === 0 ? 4 : 1);
       createTextWatermark(pane, {
         horzAlign: "left", vertAlign: "top",
-        lines: [{ text: panes[i], color: token("ink-muted"), fontSize: 12, fontFamily: style.fontFamily }],
+        lines: [{ text: panes[i], color: token("ink-muted"), fontSize: 12, fontFamily }],
       });
     });
-    const scale = chart.timeScale();
-    scale.fitContent();
-    let active = currentIndex();
-    const restore = requestAnimationFrame(() => {
-      if (active !== last) chart.setCrosshairPosition(bars[active].c, times[active], candles);
-    });
-    function inspect(i: number) {
-      active = i;
-      setCursor(i === last ? null : i);
-      const range = scale.getVisibleLogicalRange();
-      if (range && (i < range.from || i > range.to)) {
-        const width = range.to - range.from;
-        const from = Math.max(0, Math.min(last - width, i - width / 2));
-        scale.setVisibleLogicalRange({ from, to: from + width });
-      }
-      chart.setCrosshairPosition(bars[i].c, times[i], candles);
-    }
-    chart.subscribeCrosshairMove(({ logical }) => {
-      // Focusing the chart can scroll it under a stationary mouse.
-      if (!followingPointer.current) return;
-      active = logical !== undefined && bars[logical] ? logical : last;
-      setCursor(active === last ? null : active);
-    });
-    chart.subscribeClick(({ logical }) => {
-      if (logical !== undefined && bars[logical]) inspect(logical);
-    });
-    function onKey(event: KeyboardEvent) {
-      if (event.altKey || event.metaKey || event.ctrlKey) return;
-      const target = { ArrowLeft: active - 1, ArrowRight: active + 1, Home: 0, End: last }[event.key];
-      if (target === undefined) return;
-      event.preventDefault();
-      followingPointer.current = false;
-      inspect(Math.max(0, Math.min(target, last)));
-    }
-    host.addEventListener("keydown", onKey);
-    return () => {
-      cancelAnimationFrame(restore);
-      host.removeEventListener("keydown", onKey);
-      chart.remove();
-    };
-  }, [bars, digits, hasVolume, intraday, last, lines, theme, currency]);
+    return (i: number) => chart.setCrosshairPosition(bars[i].c, times[i], candles);
+  }, [bars, digits, hasVolume, lines, currency]);
+  const { plot, index } = usePlot(bars.length, draw, intraday);
+  const bar = bars[index];
 
   return (
     <>
@@ -176,16 +107,13 @@ export default function PriceChart({ series, selected }: Props) {
         </div>
       )}
       <div className="plot" data-extra={extraPanes} ref={plot} tabIndex={0} role="group"
-        onPointerMoveCapture={() => { followingPointer.current = true; }}
         aria-label="Price chart" aria-describedby="plot-info" />
       <div className="plot-info" id="plot-info">
         <span>
           {currency} · {intraday ? "5 min bars · UTC" : `Daily · ${series.adjustment}`} ·{" "}
           {hasVolume ? "Volume in units" : "Volume unavailable"}
         </span>
-        <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
-          TradingView Lightweight Charts™ · © 2025 TradingView, Inc.
-        </a>
+        <ChartCredit />
       </div>
       {series.omitted > 0 && <p className="chart-note">{series.omitted} invalid bars omitted from source history.</p>}
     </>

@@ -17,7 +17,7 @@ function clientIp(request: Request) {
 
 function allowed(path: string) {
   if (["/api/health", "/api/quotes", "/api/bars", "/api/search", "/api/news", "/api/sentiment",
-    "/api/screener", "/api/calendar", "/api/earnings", "/api/portfolio"].includes(path)) return true;
+    "/api/screener", "/api/calendar", "/api/earnings", "/api/portfolio", "/api/compare"].includes(path)) return true;
   if (/^\/api\/macro\/(?:dashboard|[A-Z][A-Z0-9]{0,11})$/.test(path)) return true;
   const listing = /^\/api\/(?:quote|bars|fundamentals)\/([^/]+)$/.exec(path);
   try {
@@ -29,11 +29,12 @@ function allowed(path: string) {
 
 export async function GET(request: Request) {
   const { pathname, search } = new URL(request.url);
-  if (!allowed(pathname)) {
+  const csv = /^\/api\/export\/(watchlist|screener|compare|portfolio)\.csv$/.exec(pathname);
+  if (!csv && !allowed(pathname)) {
     return failure(404, "not_found", "Unknown API path.");
   }
   // The shared API key authenticates this server, not the person using it.
-  if (pathname === "/api/portfolio" && process.env.PORTFOLIO_WEB !== "private") {
+  if ((pathname === "/api/portfolio" || csv?.[1] === "portfolio") && process.env.PORTFOLIO_WEB !== "private") {
     return failure(503, "not_configured", "Portfolio access is off.");
   }
   const secret = process.env.API_SHARED_SECRET;
@@ -52,6 +53,15 @@ export async function GET(request: Request) {
       headers: forwarded,
     });
     const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+    if (csv && response.ok) {
+      if (response.headers.get("Content-Type")?.split(";")[0] !== "text/csv") {
+        return failure(502, "bad_gateway", "Invalid export response.");
+      }
+      headers.set("Content-Type", "text/csv; charset=utf-8");
+      headers.set("Content-Disposition", `attachment; filename="meridian-${csv[1]}.csv"`);
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("Cache-Control", "private, no-store");
+    }
     const retry = response.headers.get("Retry-After");
     if (retry) headers.set("Retry-After", retry);
     return new Response(response.body, {

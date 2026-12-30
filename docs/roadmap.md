@@ -85,15 +85,22 @@ MVP complete. Stage 2 continues in individual pull requests.
    keyboard navigation, empty and stale data, partial outages, recovery
    and US/EU clock changes. Verify live coverage and both themes on
    desktop and phone, including 320 px.
-9. Portfolio view, display only (F10). `PORT` or `g p` shows locally
+9. Portfolio view, display only (F10), [merged in #12](https://github.com/Sharkofwitch/meridian-terminal/pull/12).
+   `PORT` or `g p` shows locally
    configured positions and totals by quote currency.
    **Done when:** [F10](features.md#f10-portfolio-view-display-only)
    covers empty, invalid, priced and partially priced files. Check the
    keyboard path, stale data and recovery on desktop and phone, plus
    the private web opt-in and shared quote cache. Verify the calendar
    fallback and independent watchlist quote and sparkline states.
-10. Filings reader + insider table (F11).
-11. Comparison & export (F12).
+10. Comparison & CSV export ([F12](features.md#f12-comparison--export)).
+    `COMP` or `g v` compares two listings. `e` downloads the current table.
+    **Done when:** watchlist, screener and typed choices work; 1M, 3M and
+    1Y use a common starting close; all screener metrics and the 52-week
+    range have dated sources. Exercise missing, stale and mixed-currency
+    inputs. Check CSV contents, order, provenance and private portfolio
+    gating through the API and browser, including at phone width.
+11. Filings reader + insider table (F11).
 12. Local alerts (F13).
 
 ## Stage 3 slices (only on explicit go)

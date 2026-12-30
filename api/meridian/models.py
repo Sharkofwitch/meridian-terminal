@@ -13,7 +13,11 @@ from pydantic import (
 
 type Timestamp = AwareDatetime | date
 Symbol = Annotated[str, Field(pattern=r"^\^?[A-Z0-9][A-Z0-9.-]{0,18}(?:=[A-Z])?$")]
-type Range = Literal["1d", "1w", "1m", "6m", "1y", "5y", "max"]
+type Range = Literal["1d", "1w", "1m", "3m", "6m", "1y", "5y", "max"]
+type ComparisonRange = Literal["1m", "3m", "1y"]
+type Adjustment = Literal[
+    "Split and dividend adjusted", "Intraday", "Adjustment unverified"
+]
 type Interval = Literal["5m", "1d"]
 type Window = Literal["intraday", "2y", "10y", "max"]
 type Price = Annotated[FiniteFloat, Field(gt=0)]
@@ -101,9 +105,7 @@ class Bar(BaseModel):
 
 class History(Instrument):
     interval: Interval
-    adjustment: Literal[
-        "Split and dividend adjusted", "Intraday", "Adjustment unverified"
-    ]
+    adjustment: Adjustment
     bars: list[Bar] = Field(min_length=1)
     priorCloses: list[Price] = Field(default_factory=list)
     omitted: int = Field(default=0, ge=0)
@@ -187,6 +189,8 @@ class CompanyFacts(Filings):
 
 
 class ScreenQuote(Quote):
+    low52: Price | None = None
+    high52: Price | None = None
     dividendYield: FiniteFloat | None = Field(ge=0)
     fromHigh: FiniteFloat | None = Field(le=0)
     fromLow: FiniteFloat | None = Field(ge=0)
@@ -213,6 +217,30 @@ class ScreenRow(BaseModel):
 
 class ScreenerSnapshot(BaseModel):
     rows: list[ScreenRow]
+
+
+class IndexedClose(BaseModel):
+    t: date
+    close: Price
+    index: Price
+
+
+class IndexedHistory(BaseModel):
+    currency: str
+    delay: str
+    adjustment: Adjustment
+    omitted: int
+    points: list[IndexedClose]
+
+
+class ComparisonRow(ScreenRow):
+    history: MarketResponse[IndexedHistory] | Failure
+
+
+class ComparisonSnapshot(BaseModel):
+    universe: list[Symbol]
+    range: ComparisonRange
+    rows: tuple[ComparisonRow, ComparisonRow]
 
 
 class EarningsDate(BaseModel):

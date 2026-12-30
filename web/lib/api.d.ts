@@ -140,6 +140,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparison */
+        get: operations["comparison_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/compare.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Compare */
+        get: operations["export_compare_export_compare_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/watchlist.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Watchlist */
+        get: operations["export_watchlist_export_watchlist_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/screener.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Screener */
+        get: operations["export_screener_export_screener_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export/portfolio.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Portfolio */
+        get: operations["export_portfolio_export_portfolio_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar": {
         parameters: {
             query?: never;
@@ -263,6 +348,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        Adjustment: "Split and dividend adjusted" | "Intraday" | "Adjustment unverified";
         /** Bar */
         Bar: {
             /** Symbol */
@@ -310,6 +397,30 @@ export interface components {
             quote: components["schemas"]["MarketResponse_Quote_"] | null;
             /** Valuationnote */
             valuationNote?: string | null;
+        };
+        /** @enum {string} */
+        ComparisonRange: "1m" | "3m" | "1y";
+        /** ComparisonRow */
+        ComparisonRow: {
+            /** Symbol */
+            symbol: string;
+            /** Market */
+            market: components["schemas"]["MarketResponse_ScreenQuote_"] | components["schemas"]["Failure"];
+            /** Facts */
+            facts: components["schemas"]["MarketResponse_ScreenFacts_"] | components["schemas"]["Failure"];
+            /** History */
+            history: components["schemas"]["MarketResponse_IndexedHistory_"] | components["schemas"]["Failure"];
+        };
+        /** ComparisonSnapshot */
+        ComparisonSnapshot: {
+            /** Universe */
+            universe: string[];
+            range: components["schemas"]["ComparisonRange"];
+            /** Rows */
+            rows: [
+                components["schemas"]["ComparisonRow"],
+                components["schemas"]["ComparisonRow"]
+            ];
         };
         /** Earnings */
         Earnings: {
@@ -481,11 +592,7 @@ export interface components {
             source: string;
             asOf: components["schemas"]["Timestamp"];
             interval: components["schemas"]["Interval"];
-            /**
-             * Adjustment
-             * @enum {string}
-             */
-            adjustment: "Split and dividend adjusted" | "Intraday" | "Adjustment unverified";
+            adjustment: components["schemas"]["Adjustment"];
             /** Bars */
             bars: components["schemas"]["Bar"][];
             /** Priorcloses */
@@ -495,6 +602,28 @@ export interface components {
              * @default 0
              */
             omitted: number;
+        };
+        /** IndexedClose */
+        IndexedClose: {
+            /**
+             * T
+             * Format: date
+             */
+            t: string;
+            close: components["schemas"]["Price"];
+            index: components["schemas"]["Price"];
+        };
+        /** IndexedHistory */
+        IndexedHistory: {
+            /** Currency */
+            currency: string;
+            /** Delay */
+            delay: string;
+            adjustment: components["schemas"]["Adjustment"];
+            /** Omitted */
+            omitted: number;
+            /** Points */
+            points: components["schemas"]["IndexedClose"][];
         };
         /** @enum {string} */
         Interval: "5m" | "1d";
@@ -604,6 +733,27 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** MarketResponse[ComparisonSnapshot] */
+        MarketResponse_ComparisonSnapshot_: {
+            data: components["schemas"]["ComparisonSnapshot"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** MarketResponse[Earnings] */
         MarketResponse_Earnings_: {
             data: components["schemas"]["Earnings"];
@@ -628,6 +778,27 @@ export interface components {
         /** MarketResponse[History] */
         MarketResponse_History_: {
             data: components["schemas"]["History"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MarketResponse[IndexedHistory] */
+        MarketResponse_IndexedHistory_: {
+            data: components["schemas"]["IndexedHistory"];
             asOf: components["schemas"]["Timestamp"];
             /** Source */
             source: string;
@@ -951,7 +1122,7 @@ export interface components {
             changePct: number | null;
         };
         /** @enum {string} */
-        Range: "1d" | "1w" | "1m" | "6m" | "1y" | "5y" | "max";
+        Range: "1d" | "1w" | "1m" | "3m" | "6m" | "1y" | "5y" | "max";
         /** Ratio */
         Ratio: {
             /** Value */
@@ -1021,6 +1192,8 @@ export interface components {
             change: number | null;
             /** Changepct */
             changePct: number | null;
+            low52?: components["schemas"]["Price"] | null;
+            high52?: components["schemas"]["Price"] | null;
             /** Dividendyield */
             dividendYield: number | null;
             /** Fromhigh */
@@ -1731,6 +1904,387 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    comparison_compare_get: {
+        parameters: {
+            query: {
+                symbols: string;
+                range?: components["schemas"]["ComparisonRange"];
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_ComparisonSnapshot_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    export_compare_export_compare_csv_get: {
+        parameters: {
+            query: {
+                symbols: string;
+                range?: components["schemas"]["ComparisonRange"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    export_watchlist_export_watchlist_csv_get: {
+        parameters: {
+            query: {
+                symbols: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    export_screener_export_screener_csv_get: {
+        parameters: {
+            query?: {
+                symbols?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    export_portfolio_export_portfolio_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Failure"];
                 };
             };
         };

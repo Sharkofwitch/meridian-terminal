@@ -93,6 +93,40 @@ async function capture(page: Page, info: TestInfo, name: string) {
 const rowSymbols = (page: Page) =>
   page.locator(".watch-row .watch-symbol code").allTextContents();
 
+test("WATCH exports all fifty in order with one header and no partial download on failure", async ({ page }) => {
+  const symbols = ["^GSPC", "EURUSD=X", ...Array.from({ length: 48 }, (_, n) => `TEST${n}`)];
+  await seedWatchlist(page, symbols);
+  await mockMarket(page, Object.fromEntries(symbols.map(symbol => [symbol, 20])));
+  const csvHeader = `# source: ${source}\r\n# asOf: ${asOf}\r\nsymbol,name,source,asOf,delay\r\n`;
+  let fail = true;
+  const batches: string[][] = [];
+  await page.route("**/api/export/watchlist.csv?*", route => {
+    const batch = batchSymbols(route.request().url());
+    batches.push(batch);
+    if (fail && batch.includes("TEST14")) return route.abort();
+    return route.fulfill({ contentType: "text/csv", body: csvHeader +
+      batch.map(s => `${s},"A, B",${source},${asOf},Delayed\r\n`).join("") });
+  });
+  await page.goto("/?cmd=WATCH");
+  await expect(page.locator(".watch-row")).toHaveCount(50);
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.keyboard.press("e");
+  await expect(page.getByRole("region", { name: "Watchlist" }).getByRole("alert")).toContainText(/export/i);
+  expect(downloads).toBe(0);
+  fail = false;
+  batches.length = 0;
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe("meridian-watchlist.csv");
+  expect(batches).toHaveLength(5);
+  expect(batches.every(batch => batch.length === 10)).toBe(true);
+  expect(await readFile(await file.path(), "utf8")).toBe(
+    csvHeader + symbols.map(s => `${s},"A, B",${source},${asOf},Delayed\r\n`).join(""));
+  expect(downloads).toBe(1);
+});
+
 test("watchlist: add, reorder, reload, export, wipe, import, remove — by keyboard", async ({ page }, info) => {
   await mockMarket(page, { AAPL: 200, MSFT: 400, "SAP.DE": 180 });
   await page.goto("/");
@@ -101,6 +135,7 @@ test("watchlist: add, reorder, reload, export, wipe, import, remove — by keybo
   await page.keyboard.press("w");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Watchlist");
   await expect(page.getByText(/No symbols are saved yet/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export CSV" })).toBeDisabled();
 
   const add = page.getByLabel("Add ticker");
   for (const symbol of ["MSFT", "AAPL", "SAP.DE"]) {
@@ -113,6 +148,7 @@ test("watchlist: add, reorder, reload, export, wipe, import, remove — by keybo
 
   const panel = page.getByRole("region", { name: "Watchlist" });
   await expect(panel).toContainText("This browser · local storage");
+  await expect(panel.locator("header")).toContainText(delay);
   const msft = page.locator(".watch-row", { hasText: "MSFT" });
   await expect(msft).toContainText("400.00");
   await expect(msft).toContainText("+10.00%");

@@ -1,3 +1,4 @@
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from http import HTTPStatus
@@ -75,3 +76,10 @@ def failure(exc: SourceError) -> Failure:
         source=exc.source,
         asOf=datetime.now(UTC),
     )
+
+
+async def read_or_failure[T](request: Awaitable[T]) -> T | Failure:
+    try:
+        return await request
+    except SourceError as exc:
+        return failure(exc)

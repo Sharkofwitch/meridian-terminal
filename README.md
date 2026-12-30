@@ -1,8 +1,8 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. The MVP, screener and calendar are on
-[`main` through `467e7b9`](https://github.com/Sharkofwitch/meridian-terminal/commit/467e7b9).
+design language. Display only. Stage 2, slice 10 adds two-symbol comparisons
+and CSV downloads to the [portfolio release](https://github.com/Sharkofwitch/meridian-terminal/pull/12).
 See the [roadmap](docs/roadmap.md) for the slice history.
 
 | Open | View |
@@ -14,6 +14,7 @@ See the [roadmap](docs/roadmap.md) for the slice history.
 | `MACRO` | Rates, economic series, release dates and Treasury yield curve |
 | `NEWS` or `NEWS NVDA` | Market or ticker headlines with optional local sentiment analysis |
 | `SCREEN` | Screener with eleven sortable, filterable metrics for ten US stocks |
+| `COMP` or `COMP AAPL MSFT 3M` | [Two listings](#comparison-and-csv) with indexed closes and side-by-side metrics |
 | `CAL` | Earnings and economic calendar for the next 14 Berlin dates |
 | `HELP` | Function directory and keyboard shortcuts |
 
@@ -95,8 +96,8 @@ The homelab API deployment behind Cloudflare Tunnel is documented in
 and Enter. A function takes precedence over a ticker: `DASH` opens the
 dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
 Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
-`p`, `s`, `m`, `c`, `n` or `h` for dashboard, watchlist, portfolio, screener, macro,
-calendar, headlines or help.
+`p`, `s`, `v`, `m`, `c`, `n` or `h` for dashboard, watchlist, portfolio,
+screener, comparison, macro, calendar, headlines or help.
 Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
 The **session strip** shows regular Monday–Friday hours (Tokyo
@@ -177,6 +178,42 @@ inputs. Ratios stay on the latest completed fiscal year. [Coverage and
 calculation rules](docs/data-sources.md#3-sec-edgar--fundamentals-filings-insider-data)
 explain the year-end share count, five-year growth and split handling.
 
+## Comparison and CSV
+
+Open `COMP` or press `g v` (versus; `g c` opens the calendar). The initial
+pair is AAPL and MSFT over three months. Type two different tickers or use
+**Lists** beside either field to choose from this browser’s watchlist or
+the screener. Choose **Compare**, then **1M**, **3M** or **1Y**. The URL
+keeps the applied pair and range. You can also enter `COMP SAP.DE AAPL 1Y`
+directly. `$COMP` opens the ticker.
+
+The solid and dashed lines both start at 100 on the first shared trading
+date. Each subsequent level is `100 × close / starting close` in that
+listing’s own currency. Only dates with both closes are plotted. Tab to
+the chart and use ←/→, Home or End to read both values. **No currency
+conversion.** Trading hours, holidays, quote times and price adjustments
+can differ. Yahoo daily history is split and dividend adjusted; the Stooq
+fallback is end of day with unverified adjustments. The table uses the
+[screener’s price and filing rules](docs/data-sources.md#screener-coverage-and-calculations)
+and shows the 52-week range. Delayed prices can move during the session.
+Missing filings or short histories leave gaps.
+
+Choose **Export CSV** or press `e` outside a field or dialog:
+
+| View | Contents |
+| --- | --- |
+| `WATCH` | Quotes and day changes in watchlist order. Keep **Export JSON** for restoring the list. |
+| `SCREEN` | All metrics for the filtered rows in their current sort order, including columns collapsed on phones. |
+| `COMP` | Two `metrics` rows and `close` rows with date, source close and `index100`. A `history` row explains missing series. |
+| `PORT` | Positions, unit costs and valuations, only with [private access](#private-portfolio). Keep the downloaded file private. |
+
+Exports read the same caches again. A refresh can change values between
+display and download. The first two lines give `# source:` and `# asOf:`
+for assembly. Skip these lines when importing as a comma-separated UTF-8
+table. Each reading has its own source, date and delay. Empty cells mean
+unavailable; `staleSince` and `issue` retain warnings. Percentages use
+percentage units, and market cap is in USD before display scaling.
+
 ## Private portfolio
 
 `PORT` or `g p` opens the portfolio. `$PORT` opens the listing. The panel
@@ -208,8 +245,10 @@ positions directly, even when web access is off.
    reject the whole file. Keep quantities and unit costs adjusted for splits.
 3. Only on a private installation, set `PORTFOLIO_WEB=private` in `.env`
    and apply it with `docker compose up --build --wait`. For standalone
-   use, export it to the web process. Later file edits appear at the next
-   visible refresh or on reopening `PORT`. Removing the file clears the view.
+   use, set it on the web process for viewing and on both web and API for
+   CSV. The API also requires this opt-in for direct CSV requests. File edits
+   appear at the next visible refresh or on reopening `PORT`. Removing the
+   file clears the view.
 
 Each row shows the delayed or end-of-day quote with its own source and
 time. Day change compares each listing with its previous close. Gain/loss
@@ -296,6 +335,8 @@ LIVE_MARKET=1 pnpm --dir web test tests/market.spec.ts --project=desktop --grep 
 LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts --project=desktop --grep 'live '
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-screener
 LIVE_SCREENER=1 pnpm --dir web test tests/screener.spec.ts --project=desktop --grep 'live '
+uv run --env-file .env --project api --locked python scripts/smoke.py --live-compare
+LIVE_COMPARE=1 pnpm --dir web test tests/compare.spec.ts --project=desktop --grep 'live '
 # Calendar and Yahoo earnings; no key required:
 uv run --project api --locked python scripts/smoke.py --live-calendar
 LIVE_CALENDAR=1 pnpm --dir web test tests/calendar.spec.ts --project=desktop --grep 'live '

@@ -8,6 +8,7 @@ export const functions = [
   { code: "WATCH", label: "Watchlist", key: "w" },
   { code: "PORT", label: "Portfolio", key: "p" },
   { code: "SCREEN", label: "Screener", key: "s" },
+  { code: "COMP", label: "Comparison", key: "v", first: "AAPL", second: "MSFT", range: "3m" },
   { code: "MACRO", label: "Macro", key: "m" },
   { code: "CAL", label: "Calendar", key: "c" },
   { code: "NEWS", label: "Headlines", key: "n" },
@@ -19,9 +20,10 @@ export const shortcuts = [
   ["↑ / ↓", "Move through suggestions"],
   ["Enter", "Open a ticker or function"],
   ...functions.map(item => [`g ${item.key}`, item.label] as const),
+  ["e", "Export CSV in WATCH, SCREEN, COMP or a private PORT"],
   ["1 – 7", "Chart range: 1D, 1W, 1M, 6M, 1Y, 5Y, MAX"],
-  ["← / →", "Previous or next candle on a focused chart"],
-  ["Home / End", "First or latest candle on a focused chart"],
+  ["← / →", "Previous or next observation on a focused chart"],
+  ["Home / End", "First or latest observation on a focused chart"],
   ["Tab / ⇧ Tab", "Move between controls, charts and ratio formulas"],
   ["Space", "Activate a focused button"],
   ["?", "Show shortcuts"],
@@ -51,11 +53,19 @@ export function companyMatch(input: string, matches: components["schemas"]["Secu
   if (match) return tickerCommand(match.symbol);
 }
 
+export const comparisonRanges = ["1m", "3m", "1y"] as const satisfies readonly components["schemas"]["ComparisonRange"][];
+
 export function resolveCommand(input: string) {
   const command = input.trim().toUpperCase() || "DASH";
   const fn = functions.find((item) => item.code === command);
   if (fn) return fn;
   const parts = command.split(/\s+/);
+  if (parts[0] === "COMP") {
+    const [, first, second = "", period = "3M"] = parts;
+    const range = comparisonRanges.find(item => item === period.toLowerCase());
+    const valid = parts.length <= 4 && first !== second && symbolPattern.test(first) && symbolPattern.test(second);
+    return { code: "COMP", label: "Comparison", first, second, range: valid ? range : undefined } as const;
+  }
   if (parts.length === 2 && parts[0] === "NEWS" && symbolPattern.test(parts[1])) {
     return { code: "NEWS", label: `Headlines · ${parts[1]}`, symbol: parts[1] } as const;
   }

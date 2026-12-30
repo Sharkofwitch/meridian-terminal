@@ -123,9 +123,21 @@ per company (10-K/Q, 8-K, Form 4), insider buys/sells table, link to
 original document; 13F viewer labelled with its reporting lag.
 
 ### F12 Comparison & export
-Criterion: two-to-four securities side by side (ratios, margins, growth,
-normalised price chart); CSV/JSON export of any table; shareable local
-URL state (symbol, timeframe, panels) without accounts.
+Slice 10: `COMP` (`g v`, for versus) compares exactly two tickers from
+the watchlist, screener or free entry. The local URL retains the pair and
+1M, 3M or 1Y. Plot two distinguishable lines and expose both values at
+the cursor. Use 100 at the first shared close, without filling missing
+sessions or converting currencies. Keep the table usable with fewer
+than two shared dates. Show all [F8](#f8-screener) measures plus the 52-week
+range, with independent price, history and filing coverage.
+
+**Export CSV** or `e` downloads watchlist quotes, the ordered screener
+selection, comparison measures and indexed closes, or privately enabled
+portfolio positions. Preserve source, observation time, delay, missing
+values and stale reasons. A failed batch must not save a partial file.
+Test gated access, keyboard use and downloads on desktop and phone.
+Larger comparisons, arbitrary table exports and additional JSON formats
+remain outside this slice.
 
 ### F13 Alerts (local)
 Criterion: price/RSI/earnings-date alerts evaluated while the terminal is

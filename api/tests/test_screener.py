@@ -23,6 +23,7 @@ def test_daily_snapshot_uses_one_history_and_distinct_price_bases(
     ticker = Mock()
     ticker.history_metadata = {
         "symbol": "AMD",
+        "instrumentType": "EQUITY",
         "currency": "USD",
         "regularMarketTime": NOW,
     }
@@ -47,6 +48,7 @@ def test_daily_snapshot_uses_one_history_and_distinct_price_bases(
     )
     assert result.asOf == NOW and result.delay == "Delayed · lag varies"
     assert result.price == 100 and result.changePct == 25
+    assert (result.low52, result.high52) == (50, 125)
     assert result.fromHigh == pytest.approx(-20) and result.fromLow == 100
     assert result.rsi == pytest.approx(65)
     assert result.dividendYield == 1.5
@@ -60,6 +62,10 @@ def test_daily_snapshot_uses_one_history_and_distinct_price_bases(
     columns["Adj Close"][8] = 90
     columns["Dividends"] = [0.0] * 366
     assert provider.screen("AMD").dividendYield == 0
+    for kind in ("CURRENCY", "CRYPTOCURRENCY", "FUTURE", "INDEX", None):
+        ticker.history_metadata["instrumentType"] = kind
+        assert provider.screen("AMD").dividendYield is None
+    ticker.history_metadata["instrumentType"] = "EQUITY"
     del columns["Dividends"]
     assert provider.screen("AMD").dividendYield is None
     frame.index = [d - timedelta(days=9) for d in dates[:-1]] + [NOW]
@@ -70,11 +76,11 @@ def test_daily_snapshot_uses_one_history_and_distinct_price_bases(
     columns.update({k: v[-14:] for k, v in columns.items()})
     short = provider.screen("AMD")
     assert short.price == 100 and short.fromHigh is short.fromLow is short.rsi is None
+    assert short.low52 is short.high52 is None
     del columns["Stock Splits"]
     assert provider.screen("AMD").splitsFrom is None
     ticker.history_metadata["currency"] = "EUR"
-    with pytest.raises(SourceError):
-        provider.screen("AMD")
+    assert provider.screen("AMD").currency == "EUR"
 
 
 class Sources:
@@ -213,6 +219,20 @@ def test_fixed_universe_and_independent_coverage(
     assert client.get("/screener").is_success
     assert len(sources.calls) == 21 and set(sources.calls.values()) == {1}
     assert not app.state.market.quotes.read("Yahoo Finance via yfinance:quote:AAPL")
+
+
+def test_screener_never_includes_non_usd_prices_in_usd_filters(
+    api: tuple[TestClient, Sources], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, sources = api
+
+    def euro(symbol: str) -> ScreenQuote:
+        return sources.screen(symbol).model_copy(update={"currency": "EUR"})
+
+    monkeypatch.setattr(app.state.market.primary, "screen", euro)
+    row = client.get("/screener").json()["data"]["rows"][0]
+    assert "USD" in row["market"]["error"]["message"]
+    assert row["facts"]["data"]["marketCap"] is row["facts"]["data"]["pe"] is None
 
 
 def test_expiry_revalidates_inputs_separately_and_keeps_stale_dates(
