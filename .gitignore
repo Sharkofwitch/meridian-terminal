@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+portfolio.json
+/config/*
+!/config/portfolio.example.json
 
 # data: cache DB, model weights, local portfolio/watchlist exports
 data/

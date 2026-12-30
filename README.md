@@ -9,6 +9,7 @@ See the [roadmap](docs/roadmap.md) for the slice history.
 | --- | --- |
 | `DASH` | Dashboard with local trading hours, watchlist, macro summary and headlines |
 | `WATCH` | Browser-local watchlist with delayed quotes and one-month sparklines |
+| `PORT` | [Read-only portfolio](#private-portfolio) with daily changes and totals by currency |
 | `AAPL` or a company name | Security, candlestick chart, indicators, SEC statements and ratios |
 | `MACRO` | Rates, economic series, release dates and Treasury yield curve |
 | `NEWS` or `NEWS NVDA` | Market or ticker headlines with optional local sentiment analysis |
@@ -94,7 +95,7 @@ The homelab API deployment behind Cloudflare Tunnel is documented in
 and Enter. A function takes precedence over a ticker: `DASH` opens the
 dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
 Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
-`s`, `m`, `c`, `n` or `h` for dashboard, watchlist, screener, macro,
+`p`, `s`, `m`, `c`, `n` or `h` for dashboard, watchlist, portfolio, screener, macro,
 calendar, headlines or help.
 Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
@@ -176,6 +177,47 @@ inputs. Ratios stay on the latest completed fiscal year. [Coverage and
 calculation rules](docs/data-sources.md#3-sec-edgar--fundamentals-filings-insider-data)
 explain the year-end share count, five-year growth and split handling.
 
+## Private portfolio
+
+`PORT` or `g p` opens the portfolio. `$PORT` opens the listing. The panel
+starts empty and has no editor. The API reads a local file on each request.
+
+**Keep access private.** Anyone who can reach an enabled web service can
+read the positions. The shared API key protects the API connection; it
+does not identify the person at the keyboard. Leave `PORTFOLIO_WEB` unset
+on shared or public frontends. Anyone with the API key can read the file's
+positions directly, even when web access is off.
+
+1. On the API host, copy [config/portfolio.example.json](config/portfolio.example.json)
+   to `config/portfolio.json`. The latter is gitignored. Compose mounts
+   `config/` read-only. Restrict access to the owner and the API process
+   (the container runs as `nobody`). Keep unrelated files out of this directory.
+2. Replace the placeholders. Use a JSON array with one object per
+   listing, up to ten distinct tickers in one quote batch, UTF-8, 64 KiB
+   maximum. Use `[]` for an empty list.
+
+   | Field | Format |
+   | --- | --- |
+   | `symbol` | Uppercase ticker string, including the listing suffix where needed |
+   | `quantity` | Positive JSON number of units; fractions allowed |
+   | `costBasis` | Optional positive JSON number: average cost **per unit**, in the quote's currency and unit |
+
+   Remove the quotes around numeric placeholders. Omit `costBasis` if
+   unknown. Both numbers must be between `0.00000001` and `1000000000000`.
+   Duplicate tickers, repeated or unknown fields and invalid numbers
+   reject the whole file. Keep quantities and unit costs adjusted for splits.
+3. Only on a private installation, set `PORTFOLIO_WEB=private` in `.env`
+   and apply it with `docker compose up --build --wait`. For standalone
+   use, export it to the web process. Later file edits appear at the next
+   visible refresh or on reopening `PORT`. Removing the file clears the view.
+
+Each row shows the delayed or end-of-day quote with its own source and
+time. Day change compares each listing with its previous close. Gain/loss
+uses the optional unit cost and excludes dividends, fees and taxes.
+Values stay in the quoted unit. Missing prices yield labelled subtotals;
+a missing previous close leaves the corresponding daily total blank.
+See [calculations and privacy](docs/architecture.md#portfolio).
+
 ## Standalone development
 
 Use Node.js 24, pnpm 10 (version in `web/package.json`) and uv. uv installs
@@ -201,7 +243,7 @@ uv run --env-file .env --project api --locked --extra sentiment uvicorn meridian
 ```sh
 # Web: export only the proxy settings from root .env
 . ./.env
-export API_SHARED_SECRET API_URL
+export API_SHARED_SECRET API_URL PORTFOLIO_WEB
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev
 ```

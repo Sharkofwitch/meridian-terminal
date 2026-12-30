@@ -107,9 +107,15 @@ absent FRED key or one failed ticker leaves other schedules usable.
 Test Berlin midnight, daylight saving gaps and refresh while open.
 
 ### F10 Portfolio view (display only)
-Source: user-entered positions, local storage. Criterion: value, day/total
-change, allocation, currency split; manual entry + CSV import; data never
-leaves the machine; no broker connection, no order language anywhere.
+Source: [private API-host file](../README.md#private-portfolio) and the
+existing quote cache. `PORT` and `g p` follow the function and initial
+pattern of `WATCH` and `g w`. `$PORT` still opens the ticker.
+Criterion: show symbol, available name, units, delayed or end-of-day
+price with source and time, value and absolute and percentage day change.
+An optional cost per unit enables unrealised gain/loss and its percentage.
+Show value and daily change by currency. Distinguish missing quotes,
+stale inputs, missing prior closes, unavailable configuration and an
+empty file. No demo positions, editor, import UI or broker integration.
 
 ### F11 Filings reader
 Source: EDGAR submissions + full-text search. Criterion: recent filings

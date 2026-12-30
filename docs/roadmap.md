@@ -85,7 +85,13 @@ MVP complete. Stage 2 continues in individual pull requests.
    keyboard navigation, empty and stale data, partial outages, recovery
    and US/EU clock changes. Verify live coverage and both themes on
    desktop and phone, including 320 px.
-9. Portfolio view, display only (F10).
+9. Portfolio view, display only (F10). `PORT` or `g p` shows locally
+   configured positions and totals by quote currency.
+   **Done when:** [F10](features.md#f10-portfolio-view-display-only)
+   covers empty, invalid, priced and partially priced files. Check the
+   keyboard path, stale data and recovery on desktop and phone, plus
+   the private web opt-in and shared quote cache. Verify the calendar
+   fallback and independent watchlist quote and sparkline states.
 10. Filings reader + insider table (F11).
 11. Comparison & export (F12).
 12. Local alerts (F13).

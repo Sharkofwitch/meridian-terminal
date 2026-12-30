@@ -11,6 +11,7 @@ type Responses = {
   fundamentals: Schema["MarketResponse_CompanyFacts_"];
   screener: Schema["MarketResponse_ScreenerSnapshot_"];
   calendar: Schema["MarketResponse_CalendarSnapshot_"];
+  portfolio: Schema["MarketResponse_PortfolioSnapshot_"];
   macro: Schema["MarketResponse_MacroDashboard_"];
   news: Schema["MarketResponse_NewsSnapshot_"];
   search: Schema["MarketResponse_SearchResults_"];
@@ -47,7 +48,9 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         timer = setTimeout(onVisible, due - Date.now() + 100);
       }
       setResult((previous) => {
-        const last = previous?.path === url ? previous.state : null;
+        const clear = kind === "portfolio" &&
+          ["invalid_portfolio", "unreadable_portfolio", "unauthorized", "forbidden"].includes(error.code);
+        const last = !clear && previous?.path === url ? previous.state : null;
         if (last && "data" in last) {
           const staleSince = last.status === "stale" ? last.staleSince : asOf;
           return { path: url, state: { ...last, status: "stale", staleSince, reason, retry } };
@@ -74,7 +77,7 @@ export function useMarket<K extends keyof Responses>(kind: K, input: string | nu
         if (!response.ok || !body.data) throw new Error();
         const { data, source, asOf, expiresAt, stale, refreshing, reason } = body;
         // Multi-source tables date stale readings in their own rows.
-        const snapshot = kind === "screener" || kind === "calendar";
+        const snapshot = kind === "screener" || kind === "calendar" || kind === "portfolio";
         if (stale && kind !== "macro" && !snapshot) {
           show({ status: "stale", data, source, asOf, staleSince: expiresAt,
             reason: reason ?? "Refresh unavailable.", retry: refreshing ? undefined : retry });

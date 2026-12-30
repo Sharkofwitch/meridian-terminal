@@ -104,7 +104,7 @@ dt { min-width: 98px; }
 .page-title a { flex-shrink: 0; }
 .page-title a:hover, .service-status button { color: var(--sage-deep); text-decoration: underline; text-underline-offset: 4px; }
 .workspace { display: grid; grid-template-columns: minmax(0, 3fr) minmax(350px, 2fr); gap: 16px; }
-.workspace:is([data-view=SCREEN], [data-view=CAL]) { grid-template-columns: minmax(0, 1fr); }
+.workspace:is([data-view=SCREEN], [data-view=CAL], [data-view=PORT]) { grid-template-columns: minmax(0, 1fr); }
 .workspace:is([data-view=DASH], [data-view=NEWS], [data-view=HELP]) { align-items: start; }
 .command-guide { font-size: 13px; color: var(--ink-muted); padding-block: 6px 12px; }
 @media (min-width: 1101px) {
@@ -154,7 +154,7 @@ footer { margin-top: 24px; padding: 16px 0 32px; border-top: 1px solid var(--lin
   .page-title { margin-bottom: 12px; }
   .panel-header { align-items: center; }
   .panel-meta { max-width: 62%; }
-  .workspace:is([data-view=SCREEN], [data-view=CAL]) .panel-meta { max-width: 100%; }
+  .workspace:is([data-view=SCREEN], [data-view=CAL], [data-view=PORT]) .panel-meta { max-width: 100%; }
   .meta-separator { display: none; }
   .panel-meta > time { display: block; }
   .shortcuts { padding-inline: 16px; }

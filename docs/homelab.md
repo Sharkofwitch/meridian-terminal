@@ -164,6 +164,12 @@ API_SHARED_SECRET=<same value as the homelab .env>
 The browser still only calls the local Next.js `/api/*` proxy. The later
 Vercel frontend uses the same two server-side environment variables.
 
+For the [optional portfolio](../README.md#private-portfolio), the API
+reads `config/portfolio.json` from a separate read-only mount. It sits
+outside the SQLite volume. Leave `PORTFOLIO_WEB` unset on any frontend
+that other people can access. The API key grants access to the positions
+even when the web view is disabled.
+
 ## Backup the SQLite volume
 
 `market.sqlite` is a cache, not user data, but back it up before updates if

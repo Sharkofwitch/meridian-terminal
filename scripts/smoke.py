@@ -43,6 +43,8 @@ for path, status, source in (
     ("/api/sentiment?symbol=!bad", 422, "Meridian API"),
     ("/api/screener?wait=invalid", 422, "Meridian API"),
     ("/api/screener/AAPL", 404, "Meridian web"),
+    # Invalid wait exercises the route without reading the positions file.
+    ("/api/portfolio?wait=invalid", 422, "Meridian API"),
     ("/api/calendar?wait=invalid", 422, "Meridian API"),
     ("/api/earnings?symbols=!", 422, "Meridian API"),
     ("/api/earnings/AAPL", 404, "Meridian web"),
@@ -51,6 +53,13 @@ for path, status, source in (
         urlopen(base + path, timeout=8)
     except HTTPError as exc:
         body = json.load(exc)
+        if path == "/api/portfolio?wait=invalid":
+            assert "no-store" in exc.headers.get("Cache-Control", "")
+            if exc.code == 503:
+                assert body["source"] == "Meridian web" and body["asOf"]
+                assert body["error"]["code"] == "not_configured"
+                print(f"{path} 503 · Meridian web · {body['asOf']} · access off")
+                continue
         assert exc.code == status and body["source"] == source
         assert body["error"]["code"] == (
             "not_found" if status == 404 else "unprocessable_entity"

@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Holdings */
+        get: operations["holdings_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/macro/dashboard": {
         parameters: {
             query?: never;
@@ -692,6 +709,27 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** MarketResponse[PortfolioSnapshot] */
+        MarketResponse_PortfolioSnapshot_: {
+            data: components["schemas"]["PortfolioSnapshot"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Refreshing
+             * @default false
+             */
+            refreshing: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** MarketResponse[Quote] */
         MarketResponse_Quote_: {
             data: components["schemas"]["Quote"];
@@ -841,6 +879,46 @@ export interface components {
         };
         /** @enum {string} */
         NewsTopic: "market" | "rates";
+        /** PortfolioRow */
+        PortfolioRow: {
+            /** Symbol */
+            symbol: string;
+            quantity: components["schemas"]["PositionNumber"];
+            costBasis?: components["schemas"]["PositionNumber"] | null;
+            /** Valuation */
+            valuation: components["schemas"]["PositionValue"] | components["schemas"]["Failure"];
+        };
+        /** PortfolioSnapshot */
+        PortfolioSnapshot: {
+            /** Rows */
+            rows: components["schemas"]["PortfolioRow"][];
+            /** Totals */
+            totals: components["schemas"]["PortfolioTotal"][];
+        };
+        /** PortfolioTotal */
+        PortfolioTotal: {
+            /** Currency */
+            currency: string;
+            value: components["schemas"]["Price"];
+            /** Daychange */
+            dayChange: number | null;
+            /** Daychangepct */
+            dayChangePct: number | null;
+            /** Stale */
+            stale: boolean;
+        };
+        PositionNumber: number;
+        /** PositionValue */
+        PositionValue: {
+            quote: components["schemas"]["MarketResponse_Quote_"];
+            value: components["schemas"]["Price"];
+            /** Daychange */
+            dayChange: number | null;
+            /** Gain */
+            gain: number | null;
+            /** Gainpct */
+            gainPct: number | null;
+        };
         Price: number;
         /** Problem */
         Problem: {
@@ -1675,6 +1753,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketResponse_CalendarSnapshot_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    holdings_portfolio_get: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketResponse_PortfolioSnapshot_"];
                 };
             };
             /** @description Not Found */
