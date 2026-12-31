@@ -153,6 +153,11 @@ them cannot obscure their controls when the browser skips the blur.
   Show each quote's time, source and delay below its row. At phone width,
   pair the ticker with its value, then label the figures individually.
   Keep currency totals separate and mute totals that use stale prices.
+- **Alerts:** keep rule inputs, last checks and event history together.
+  Separate the trigger time from the source timestamp. Label unavailable
+  readings and require confirmation before deleting a rule and its events.
+  New activity elsewhere in the terminal links to `ALERT` without showing
+  the private ticker or threshold.
 - **Phone width:** single column, command bar sticky, tables become
   two-line rows; nothing essential requires horizontal scrolling.
 - **Motion:** 150–250 ms ease-out fades/slides on panel state change;
@@ -169,6 +174,7 @@ them cannot obscure their controls when the browser skips the blur.
 | `g d` / `g w` / `g p` / `g s` / `g m` / `g c` / `g n` / `g h` | `DASH` / `WATCH` / `PORT` / `SCREEN` / `MACRO` / `CAL` / `NEWS` / `HELP` |
 | `g v` | `COMP` (versus); `g c` stays with `CAL` |
 | `g f` / `FILE MSFT` | SEC filings for the current security (default AAPL) / a specified ticker |
+| `g a` | `ALERT` for local rules and event history; `$ALERT` for a listing |
 | `e` | Export CSV on `WATCH`, `SCREEN`, `COMP` or privately enabled `PORT` |
 | `1`–`7` on a security page | 1D, 1W, 1M, 6M, 1Y, 5Y, MAX |
 | `←` / `→`, Home / End on the plot | adjacent observations, first / latest observation |

@@ -11,6 +11,7 @@ services:
       SENTIMENT_MODEL: ${SENTIMENT_MODEL:-ProsusAI/finbert}
       SEC_USER_AGENT: ${SEC_USER_AGENT:-}
       PORTFOLIO_WEB: ${PORTFOLIO_WEB:-}
+      ALERTS_WEB: ${ALERTS_WEB:-}
       API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
       TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-}
     volumes:
@@ -31,6 +32,7 @@ services:
       API_URL: http://api:8000
       API_SHARED_SECRET: ${API_SHARED_SECRET:?Set API_SHARED_SECRET in .env}
       PORTFOLIO_WEB: ${PORTFOLIO_WEB:-}
+      ALERTS_WEB: ${ALERTS_WEB:-}
     depends_on:
       api:
         condition: service_healthy

@@ -149,9 +149,19 @@ Larger comparisons, arbitrary table exports and additional JSON formats
 remain outside this slice.
 
 ### F13 Alerts (local)
-Criterion: price/RSI/earnings-date alerts evaluated while the terminal is
-open (and via the data service scheduler when running), delivered as
-in-app + optional local notification; no email/SMS dependency, no cloud.
+`ALERT` and `g a` open the [private alert view](../README.md#local-alerts).
+Create, pause, resume or delete up to ten local rules. Choose an inclusive
+price, signed daily percentage change or RSI 14 threshold, new SEC filings
+or a 1–30 day earnings window. Each check identifies its time and any
+unavailable input. Each event identifies the rule, trigger time, observed
+value, source, source time and delay. Keep the newest 50 events.
+
+Check due rules every five minutes in the running API. Reuse the same
+caches and rate limits as interactive reads. Verify one event per match
+through repeated checks, failures, restarts and concurrent edits.
+Neither stale nor unavailable inputs can create or reset a match. Show
+new activity in the terminal and offer local browser notifications with
+explicit permission. Keep rule management and history private by default.
 
 ## Stage 3 — power, if the base earns it
 

@@ -101,7 +101,8 @@ MVP complete. Stage 2 continues in individual pull requests.
     range have dated sources. Exercise missing, stale and mixed-currency
     inputs. Check CSV contents, order, provenance and private portfolio
     gating through the API and browser, including at phone width.
-11. SEC filings reader ([F11](features.md#f11-filings-reader)).
+11. SEC filings reader ([F11](features.md#f11-filings-reader)),
+    [merged in #14](https://github.com/Sharkofwitch/meridian-terminal/pull/14).
     `FILE MSFT` or `g f` opens recent submissions for a ticker.
     **Done when:** filter before taking the newest 25, open all five forms
     in a bounded text reader and keep the original accessible. Exercise
@@ -109,7 +110,17 @@ MVP complete. Stage 2 continues in individual pull requests.
     shared SEC budget and check keyboard navigation from the watchlist,
     screener and security page at desktop and phone widths. Form 4 stays
     a filing; transaction analysis is outside this slice.
-12. Local alerts (F13).
+12. Local alerts ([F13](features.md#f13-alerts-local)), final Stage 2 slice.
+    `ALERT` or `g a` opens rule management and the latest 50 events.
+    **Done when:** create, pause, resume and delete rules for price,
+    daily change, RSI 14, new filings and upcoming earnings. Prove that
+    the API checks while the browser is closed, reuses provider budgets,
+    retains event identity through outages and restarts, and suppresses
+    stale inputs. Verify the separate private opt-in, authenticated writes,
+    dated history, in-app notices and optional local browser notifications.
+    Exercise both themes, keyboard controls, desktop and phone including 320 px.
+
+Stage 2 ends with slice 12. Stage 3 requires a separate decision.
 
 ## Stage 3 slices (only on explicit go)
 13. Options viewer (F14) with Greeks + assumptions shown.

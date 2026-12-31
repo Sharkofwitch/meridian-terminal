@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import sqlite3
@@ -16,6 +17,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from . import exports
+from .alerts import Alerts
 from .calendar import calendar
 from .compare import compare
 from .filings import FilingReader
@@ -24,10 +26,12 @@ from .macro import SERIES, Macro
 from .market import Market
 from .models import (
     Accession,
+    AlertSnapshot,
     CalendarSnapshot,
     CompanyFacts,
     ComparisonRange,
     ComparisonSnapshot,
+    CreateAlert,
     Earnings,
     Envelope,
     Failure,
@@ -39,6 +43,7 @@ from .models import (
     Interval,
     MacroDashboard,
     MacroSeries,
+    ManageAlert,
     MarketResponse,
     NewsSnapshot,
     NewsTopic,
@@ -65,6 +70,7 @@ from .security import (
     authorized,
     client_address,
     cloudflare_trusted,
+    unique_fields,
 )
 from .sentiment import Sentiment
 
@@ -90,12 +96,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     key = os.getenv("FRED_API_KEY", "").strip()
     macro = Macro(path, MacroSources(key)) if key else None
     app.state.macro = macro
-    task = asyncio.create_task(macro.schedule()) if macro else None
+    alerts = (
+        Alerts(directory / "alerts.sqlite", app.state.market, app.state.filings)
+        if os.getenv("ALERTS_WEB") == "private" and os.getenv("API_SHARED_SECRET")
+        else None
+    )
+    app.state.alerts = alerts
+    tasks = [
+        asyncio.create_task(service.schedule())
+        for service in (macro, alerts)
+        if service
+    ]
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
+        for task in tasks:
             with suppress(asyncio.CancelledError):
                 await task
         if sentiment.job:
@@ -111,10 +128,13 @@ def edge_error(
     status: int, message: str, retry_after: int | None = None
 ) -> JSONResponse:
     result = failure(SourceError("Meridian API", message, status, retry_after))
+    headers = {"Cache-Control": "private, no-store"}
+    if retry_after:
+        headers["Retry-After"] = str(retry_after)
     return JSONResponse(
         result.model_dump(mode="json", exclude_none=True),
         status_code=status,
-        headers={"Retry-After": str(retry_after)} if retry_after else None,
+        headers=headers,
     )
 
 
@@ -149,8 +169,25 @@ async def protect(
         wait = limiter.check(address)
         if wait:
             return edge_error(429, "Too many requests.", wait)
+    if request.url.path == "/alerts" and request.method == "POST":
+        media = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if media != "application/json":
+            return edge_error(415, "Send the alert settings as JSON.")
+        size = request.headers.get("content-length", "")
+        if not size.isdecimal() or len(size) > 4 or int(size) > 4096:
+            return edge_error(413, "Send at most 4096 bytes of JSON.")
+        raw = await request.body()
+        if len(raw) != int(size):
+            return edge_error(413, "Invalid alert payload size.")
+        try:
+            # The default JSON decoder silently keeps the last action or rule ID.
+            json.loads(raw.decode(), object_pairs_hook=unique_fields)
+        except (ValueError, RecursionError, OverflowError):
+            return edge_error(422, "Check the alert settings.")
     response = await call_next(request)
-    if request.url.path == "/portfolio" or request.url.path.startswith("/export/"):
+    if request.url.path in ("/portfolio", "/alerts") or request.url.path.startswith(
+        "/export/"
+    ):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -176,6 +213,10 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, _: RequestValidationError) -> JSONResponse:
+    if request.url.path == "/alerts":
+        return await http_error(
+            request, HTTPException(422, "Check the alert settings.")
+        )
     return await http_error(
         request, HTTPException(422, "Check the symbol, range or search query.")
     )
@@ -386,6 +427,33 @@ async def holdings(
     service: Service, wait: bool = False
 ) -> MarketResponse[PortfolioSnapshot]:
     return await portfolio(service, wait)
+
+
+def alerts(request: Request) -> Alerts:
+    service: Alerts | None = request.app.state.alerts
+    if not service:
+        raise SourceError(
+            "Meridian API",
+            "Alert access is off. Set ALERTS_WEB=private on both services for a private installation.",
+            code="not_configured",
+        )
+    if request.url.query:
+        raise HTTPException(422, "Alerts do not accept query parameters.")
+    return service
+
+
+@routes.get("/alerts")
+async def local_alerts(request: Request) -> Envelope[AlertSnapshot]:
+    return await alerts(request).snapshot()
+
+
+@routes.post(
+    "/alerts", responses={status: {"model": Failure} for status in (409, 413, 415)}
+)
+async def manage_alerts(
+    request: Request, edit: CreateAlert | ManageAlert
+) -> Envelope[AlertSnapshot]:
+    return await alerts(request).snapshot(edit)
 
 
 def macro(request: Request) -> Macro:
