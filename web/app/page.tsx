@@ -1,4 +1,5 @@
 import Link from "./WorkspaceLink";
+import { Alerts } from "./Alerts";
 import { Calendar } from "./Calendar";
 import { Comparison } from "./Comparison";
 import { commandHref, functions, resolveCommand, shortcuts } from "./commands";
@@ -95,6 +96,7 @@ export default async function Page(props: PageProps<"/">) {
           </div>
         )}
         {watch && <Watchlist />}
+        {code === "ALERT" && <Alerts />}
         {code === "PORT" && <Portfolio />}
         {code === "SCREEN" && <Screener />}
         {command.code === "FILE" && <Filings key={command.symbol} symbol={command.symbol} />}

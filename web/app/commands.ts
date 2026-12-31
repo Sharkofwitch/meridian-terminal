@@ -13,6 +13,7 @@ export const functions = [
   { code: "MACRO", label: "Macro", key: "m" },
   { code: "CAL", label: "Calendar", key: "c" },
   { code: "NEWS", label: "Headlines", key: "n" },
+  { code: "ALERT", label: "Alerts", key: "a" },
   { code: "HELP", label: "Help", key: "h" },
 ] as const;
 

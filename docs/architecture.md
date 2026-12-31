@@ -9,7 +9,7 @@
 | Web UI | Next.js + TypeScript (App Router), Tailwind | Same stack family as szark.org; server components for panel shells, client components for charts/command bar; deployable to Vercel |
 | Charts | Lightweight Charts (TradingView, Apache-2.0) | Purpose-built candlesticks/indicators, tiny, fast; no hand-rolled canvas charting |
 | Data service | Python 3.12 + FastAPI | yfinance, EDGAR parsing, FRED client, FinBERT (transformers/torch) are Python-native; rewriting them in TS would be slop |
-| Cache / store | SQLite (single file) | Personal terminal, single user; zero-ops, survives restarts, makes rate limits boring |
+| Cache / store | SQLite | One disposable market cache and a separate private file for durable alert state |
 | Local run | Docker Compose (web + api) or two dev servers | One command locally; services also run standalone |
 | Optional hosting | Vercel (web) + small VPS / home server (api) | FinBERT and yfinance do not belong in serverless functions (size, cold start, ToS); the API stays where the user controls it |
 
@@ -27,6 +27,7 @@ Browser ──► Next.js web (UI, command bar, panels)
             FastAPI data service
                 ├─ providers/  yfinance · stooq · edgar · fred · news · finbert
                 ├─ cache       SQLite: quotes, bars, facts, series, headlines
+                ├─ alerts      private SQLite: rules, check state, event history
                 └─ scheduler   background refresh, staleness policy per type
                         │
                         ▼
@@ -68,6 +69,11 @@ PositionValue { quote: MarketResponse<Quote>, value, dayChange?, gain?, gainPct?
 PortfolioRow Position + { valuation: PositionValue | Failure }
 PortfolioTotal { currency, value, dayChange?, dayChangePct?, stale }
 PortfolioSnapshot { rows: PortfolioRow[], totals: PortfolioTotal[] }
+AlertRule    { symbol, kind, direction, threshold } | { symbol, kind: earnings, days } | { symbol, kind: filing, form? }
+AlertReading { value, unit, source, asOf, delay }
+AlertRow     { id, rule, state, checkedAt?, reading?, issue? }
+AlertEvent   { id, rule, triggeredAt, reading }
+AlertSnapshot { rules: AlertRow[], history: AlertEvent[], limit, historyLimit, intervalMinutes }
 PanelState   { status: ok | stale | error | empty, data?, asOf?, reason? }
 ```
 
@@ -229,6 +235,8 @@ GET /export/screener.csv       optional ordered subset via ?symbols=…
 GET /export/portfolio.csv      private opt-in required on both services
 GET /calendar                  screener universe and release schedules
 GET /portfolio                 private positions and quote-based totals
+GET /alerts                    private local rules, check status and events
+POST /alerts                   private rule management only; see below
 GET /earnings?symbols=AAPL,MSFT
 GET /macro/{series_id}         GET /macro/dashboard   (curated set)
 GET /news?symbol=NVDA          GET /news?topic=market  (also rates)
@@ -243,10 +251,11 @@ its client types from it. No hand-maintained duplicate types.
 
 The browser uses the `/api` prefix. Its proxy allows only `/health`,
 `/quote/{symbol}`, `/quotes`, `/bars/{symbol}`, `/bars`, `/search`,
-`/fundamentals/{symbol}`, `/macro/dashboard`, `/macro/{series_id}`,
+`/fundamentals/{symbol}`, `/filings/{symbol}`, `/filing/{symbol}/{accession}`,
+`/macro/dashboard`, `/macro/{series_id}`,
 `/news`, `/sentiment`, `/screener`, `/compare`, `/calendar`, `/earnings`,
 the three public-data CSV paths above and, on an explicitly enabled
-private frontend, `/portfolio` and `/export/portfolio.csv`.
+private frontend, `/portfolio`, `/export/portfolio.csv` and `/alerts`.
 It rejects other paths locally with 404,
 including `/openapi.json`; access the schema directly on the data
 service with the shared-key header. Market responses add `expiresAt`,
@@ -312,6 +321,7 @@ STOOQ_API_KEY=           # optional, Stooq daily CSV access
 SEC_USER_AGENT=          # "meridian-terminal your@email" — EDGAR requires it
 API_SHARED_SECRET=       # required: openssl rand -hex 32; API + web proxy
 PORTFOLIO_WEB=           # private on web for viewing; web + API for CSV
+ALERTS_WEB=              # private on both services for local rules and history
 TRUST_CF_CONNECTING_IP=  # optional: trust CF-Connecting-IP from any peer
 CLOUDFLARE_TUNNEL_TOKEN= # optional: compose --profile tunnel connector
 ALPHA_VANTAGE_KEY=       # optional, stage 2
@@ -376,7 +386,7 @@ says so. No API call is involved; the strip recomputes locally.
 `GET /portfolio` reads [config/portfolio.json](../README.md#private-portfolio)
 relative to the API working directory. A missing file or `[]` gives an
 empty snapshot. Invalid or unreadable files return a dated error without
-the contents. The API exposes no write route. The web proxy requires
+the contents. The API exposes no portfolio write route. The web proxy requires
 `PORTFOLIO_WEB=private` on that frontend. This is an operator opt-in;
 the installation must already restrict access to the intended viewer.
 Direct API clients with the shared key can read the JSON snapshot.
@@ -404,6 +414,57 @@ stale; a lost connection marks the whole last snapshot stale.
   suppresses that unit's daily change. Missing prices stay visible as
   failures and turn totals into subtotals. No prices means no total.
   No currency conversion, dividends, fees, tax or transaction history.
+
+## Local alerts
+
+The API starts one scheduler when `ALERTS_WEB=private` and a shared
+key are configured. The frontend checks its own opt-in independently.
+Anyone admitted to an enabled frontend shares its rules. Keep access
+restricted. Both requests use `X-Meridian-Alerts: 1` at the proxy and
+return `private, no-store`. The proxy checks the origin on writes and
+adds the API key itself. Direct API clients need the same shared key.
+There are no query parameters. `GET /alerts` reads stored state without
+calling providers. `POST /alerts` accepts a JSON body up to 4096 bytes:
+
+```json
+{"action":"create","rule":{"symbol":"AAPL","kind":"earnings","days":7}}
+```
+
+`price`, `change` and `rsi` take `direction` (`atLeast` or `atMost`) and
+a numeric `threshold`. `filing` accepts an optional `form`. For `pause`,
+`resume` and `delete` send the action and positive integer `id` alone.
+Success returns the new snapshot. Duplicate rules and the ten-rule cap
+return `409`. Deletion removes the rule and its events in one transaction.
+
+The scheduler wakes on edits and checks only due rules. A new or resumed
+rule is due immediately, then five minutes after each completed check.
+Provider calls use the existing caches, in-flight jobs and budgets
+with `wait=true`. See [inputs and cutoffs](data-sources.md#local-alerts).
+The UI reports unavailable data and overdue checks, preserving the last
+valid observation. A failed check cannot rearm a threshold.
+
+`alerts.sqlite` in `DATA_DIR` keeps rules and events independent of
+market-cache removal. The API runs short transactions off the event loop,
+with no network access inside them. A revision check discards results
+racing with an edit or another check. State and any events commit
+together. Rule IDs and event IDs are never reused in the file. The newest
+50 events remain visible; deduplication survives history rotation:
+
+- Price and RSI record the start of each matching run of valid samples.
+- Daily change remembers the last matching quote day. Earnings remember
+  announced Berlin dates through the end of each day.
+- The first complete filing index after creation or resume sets the
+  baseline. The newest filing day and its observed accessions identify
+  subsequent additions. A complete empty index can precede a first filing.
+
+An enabled tab reads local snapshots once per minute, every three
+seconds while a first check is pending, and on return to the tab.
+The first snapshot establishes the notification baseline. Later events
+produce one generic in-app notice per batch. With explicit permission,
+the browser can also issue a local notification. A Web Lock protects
+one numeric cursor in local storage across tabs. Neither the notice
+nor the cursor contains a rule. No service worker or delivery service
+is involved. A closed or suspended browser can catch up via history.
 
 ## Deployment notes
 

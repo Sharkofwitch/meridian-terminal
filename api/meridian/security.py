@@ -10,6 +10,13 @@ COARSE_RATE_LIMIT = 600
 DEFAULT_RATE_WINDOW_SECONDS = 60
 
 
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Repeated field")
+    return fields
+
+
 def authorized(supplied: str | None, expected: str | None) -> bool:
     if not expected:
         return False

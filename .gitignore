@@ -9,6 +9,9 @@ portfolio.json
 # data: cache DB, model weights, local portfolio/watchlist exports
 data/
 *.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite3
 models/
 

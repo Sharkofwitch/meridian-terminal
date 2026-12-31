@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { GET } from "../app/api/[...path]/route";
+import { GET, POST } from "../app/api/[...path]/route";
 
 test("the proxy contacts the API only for documented paths with the shared key", async () => {
   const previous = process.env.API_SHARED_SECRET;
@@ -272,4 +272,100 @@ test("undocumented API paths return a local 404", async ({ request }) => {
   const response = await request.get("/api/openapi.json");
   expect(response.status()).toBe(404);
   expect(await response.json()).toMatchObject({ source: "Meridian web", error: { code: "not_found" } });
+});
+
+test("the running proxy denies unmarked alert reads and writes to other functions", async ({ request }) => {
+  const alerts = await request.get("/api/alerts");
+  expect([403, 503]).toContain(alerts.status());
+  expect(alerts.headers()["cache-control"]).toContain("no-store");
+  expect((await alerts.json()).error.code).toBe(alerts.status() === 403 ? "forbidden" : "not_configured");
+  for (const path of ["/api/alerts?wait=true", "/api/portfolio", "/api/quote/ALFA"]) {
+    const response = await request.post(path, { data: {} });
+    expect(response.status()).toBe(404);
+    expect((await response.json()).source).toBe("Meridian web");
+  }
+});
+
+test("alerts require independent private access and a same-origin JSON write", async () => {
+  const original = globalThis.fetch;
+  const settings = { API_SHARED_SECRET: process.env.API_SHARED_SECRET,
+    ALERTS_WEB: process.env.ALERTS_WEB, PORTFOLIO_WEB: process.env.PORTFOLIO_WEB };
+  const key = crypto.randomUUID();
+  const calls: Request[] = [];
+  globalThis.fetch = async (target, options) => {
+    calls.push(new Request(String(target), options));
+    return Response.json({}, { headers: { "X-Leak": key, "Retry-After": "17" } });
+  };
+  try {
+    const url = "https://internal.example/api/alerts";
+    const headers = { host: "terminal.example:1234", "X-Meridian-Alerts": "1",
+      "X-Forwarded-For": "192.0.2.1", "X-Meridian-Client-IP": "192.0.2.2",
+      "X-Meridian-Key": "ignored", "X-Extra": "discard" };
+    const payload = JSON.stringify({ action: "pause", id: 1 });
+    const post = (override: Record<string, string> = {}, body = payload, path = url) =>
+      POST(new Request(path, { method: "POST", body, headers: { ...headers,
+        "Content-Type": "application/json", Origin: "https://terminal.example:1234",
+        "Content-Length": String(payload.length), ...override } }));
+    process.env.API_SHARED_SECRET = key;
+    process.env.PORTFOLIO_WEB = "private";
+    for (const setting of ["", "true", "PRIVATE"]) {
+      process.env.ALERTS_WEB = setting;
+      for (const response of [await GET(new Request(url, { headers })), await post()]) {
+        expect(response.status).toBe(503);
+        expect((await response.json()).error.code).toBe("not_configured");
+        expect(response.headers.get("cache-control")).toContain("no-store");
+      }
+    }
+    process.env.ALERTS_WEB = "private";
+    delete process.env.API_SHARED_SECRET;
+    expect((await post()).status).toBe(503);
+    process.env.API_SHARED_SECRET = key;
+    expect((await GET(new Request(url))).status).toBe(403);
+    expect((await GET(new Request(`${url}?id=1`, { headers }))).status).toBe(404);
+    for (const path of [`${url}/1`, `${url}?action=delete`, url.replace("alerts", "portfolio"), url.replace("alerts", "health")]) {
+      expect((await post({}, payload, path)).status).toBe(404);
+    }
+    for (const origin of ["", "null", "https://other.example", "https://terminal.example",
+      "http://terminal.example:1234", "https://terminal.example:1234/path"]) {
+      expect((await post({ Origin: origin })).status).toBe(403);
+    }
+    for (const header of ["X-Meridian-Alerts", "host", "Sec-Fetch-Site"]) {
+      expect((await post({ [header]: "cross-site" })).status).toBe(403);
+    }
+    expect((await post({ "Content-Type": "text/plain" })).status).toBe(415);
+    for (const size of ["", "4", "100tail", "4097"]) {
+      expect((await post({ "Content-Length": size })).status).toBe(413);
+    }
+    expect((await post({}, "x".repeat(4097))).status).toBe(413);
+    expect(calls).toHaveLength(0);
+    for (const response of [await GET(new Request(url, { headers })), await post(), await post({ "Sec-Fetch-Site": "same-origin" })]) {
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("retry-after")).toBe("17");
+      expect(response.headers.get("x-leak")).toBeNull();
+      expect(response.headers.get("x-meridian-key")).toBeNull();
+    }
+    expect(calls.map(r => r.method)).toEqual(["GET", "POST", "POST"]);
+    for (const call of calls) {
+      const target = new URL(call.url);
+      expect(target.pathname + target.search).toBe("/alerts");
+      expect(call.redirect).toBe("error");
+      expect(call.cache).toBe("no-store");
+      expect(call.headers.get("x-meridian-key") === key).toBe(true);
+      expect(call.headers.get("x-meridian-client-ip")).toBe("192.0.2.1");
+      for (const name of ["x-forwarded-for", "origin", "x-extra", "x-meridian-alerts"]) {
+        expect(call.headers.has(name)).toBe(false);
+      }
+      if (call.method === "POST") {
+        expect(call.headers.get("content-type")).toBe("application/json");
+        expect(await call.text()).toBe(payload);
+      }
+    }
+  } finally {
+    globalThis.fetch = original;
+    for (const [name, value] of Object.entries(settings)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });

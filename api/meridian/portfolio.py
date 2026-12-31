@@ -17,6 +17,7 @@ from .models import (
     PositionValue,
 )
 from .providers import SourceError, failure
+from .security import unique_fields
 
 SOURCE = "Local portfolio"
 FILE = Path("config/portfolio.json")
@@ -26,13 +27,6 @@ Positions = Annotated[list[Position], Field(max_length=10)]
 positions: TypeAdapter[list[Position]] = TypeAdapter(Positions)
 
 
-def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Repeated field")
-    return fields
-
-
 def _read() -> list[Position]:
     try:
         with FILE.open("rb") as stream:
@@ -40,7 +34,7 @@ def _read() -> list[Position]:
         if len(raw) > MAX_BYTES:
             raise ValueError("Oversized file")
         items = positions.validate_python(
-            json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
+            json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
         )
         if len({item.symbol for item in items}) != len(items):
             raise ValueError("Repeated ticker")

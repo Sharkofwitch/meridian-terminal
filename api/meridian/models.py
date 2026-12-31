@@ -379,6 +379,83 @@ class PortfolioSnapshot(BaseModel):
     totals: list[PortfolioTotal]
 
 
+class ThresholdRule(BaseModel, extra="forbid"):
+    symbol: Symbol
+    kind: Literal["price", "change", "rsi"]
+    direction: Literal["atLeast", "atMost"]
+    threshold: FiniteFloat = Field(strict=True, ge=-100, le=1e12)
+
+    @model_validator(mode="after")
+    def valid_threshold(self) -> Self:
+        if self.kind == "price" and self.threshold < 1e-8:
+            raise ValueError("Enter a positive price.")
+        if self.kind == "rsi" and not 0 <= self.threshold <= 100:
+            raise ValueError("RSI ranges from 0 to 100.")
+        return self
+
+
+class EarningsRule(BaseModel, extra="forbid"):
+    symbol: Symbol
+    kind: Literal["earnings"]
+    days: int = Field(strict=True, ge=1, le=30)
+
+
+class FilingRule(BaseModel, extra="forbid"):
+    symbol: Symbol
+    kind: Literal["filing"]
+    form: FilingForm | None = None
+
+
+AlertRule = Annotated[
+    ThresholdRule | EarningsRule | FilingRule, Field(discriminator="kind")
+]
+
+
+class CreateAlert(BaseModel, extra="forbid"):
+    action: Literal["create"]
+    rule: AlertRule
+
+
+class ManageAlert(BaseModel, extra="forbid"):
+    action: Literal["pause", "resume", "delete"]
+    id: int = Field(strict=True, gt=0, le=2**53 - 1)
+
+
+class AlertReading(BaseModel):
+    source: str
+    asOf: Timestamp
+    delay: str
+    value: FiniteFloat | str
+    unit: str
+
+
+AlertStatus = Literal["pending", "watching", "met", "unavailable", "paused"]
+
+
+class AlertRow(BaseModel):
+    id: int
+    rule: AlertRule
+    state: AlertStatus
+    checkedAt: AwareDatetime | None
+    reading: AlertReading | None
+    issue: str | None
+
+
+class AlertEvent(BaseModel):
+    id: int
+    rule: AlertRule
+    triggeredAt: AwareDatetime
+    reading: AlertReading
+
+
+class AlertSnapshot(BaseModel):
+    rules: list[AlertRow]
+    history: list[AlertEvent]
+    limit: int
+    historyLimit: int
+    intervalMinutes: int
+
+
 class MacroPoint(BaseModel):
     t: date
     v: FiniteFloat | None

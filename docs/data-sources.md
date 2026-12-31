@@ -442,6 +442,30 @@ dates with no time stay through the displayed day. The calendar uses
 14 civil days in `Europe/Berlin`, including today. A date without a
 time stays on its source day.
 
+## Local alerts
+
+Checks join existing provider refreshes. The five-minute interval is
+the minimum gap after a completed check. It leaves the shorter Yahoo
+quote budget available to interactive views and reuses slower datasets.
+No data provider receives a rule, threshold, local ID or history.
+
+| Rule | Existing input | Limits |
+| --- | --- | --- |
+| Price / day change | [Yahoo quote](#1-yfinance--quotes-history-options-chains-calendars) (60 s) or Stooq daily (12 h) | Signed percentage since the previous close; no comparison without that close. A change of quoted unit stops price comparisons. |
+| RSI 14 | [Screener market series](#screener-coverage-and-calculations) (15 min) | Daily closes, Yahoo only. No value with insufficient history. |
+| Filing | [EDGAR submissions](#reading-filings) and ticker index (24 h each) | Up to 25 latest matches for one form or all five. No document download. An incomplete list cannot establish a baseline. |
+| Earnings | [Yahoo calendar](#earnings) (6 h) | Inclusive Berlin dates, with the calendar’s precision and estimate rules. A new date may represent a rescheduling. |
+
+Reject expired, refreshing, stale, future or regressing observations.
+For prices, day changes and RSI the observation must be from the current
+UTC date. Date-only observations keep the provider’s day. This conservative
+cutoff can exclude an earlier session across midnight, weekends or holidays.
+For filings and earnings, `asOf` is retrieval time, bounded by the cache
+duration. A filing’s own date or the announced earnings date appears
+in the event value. Source delays, changes between samples, late filings
+older than the latest filing day and entries outside the provider’s
+recent window can leave gaps.
+
 ## Provider contract (every source)
 
 Timeout, bounded retry with backoff, circuit breaker, cache-first reads,

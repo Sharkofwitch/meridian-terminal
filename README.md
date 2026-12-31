@@ -1,8 +1,8 @@
 # Meridian
 
 A local, keyboard-driven market terminal in the [szark.org](https://szark.org)
-design language. Display only. Stage 2, slice 11 adds an SEC filings reader
-to the [comparison and CSV release](https://github.com/Sharkofwitch/meridian-terminal/pull/13).
+design language. Display only. Slice 12 adds local alerts, the final
+feature of Stage 2, following the [SEC filings reader](https://github.com/Sharkofwitch/meridian-terminal/pull/14).
 See the [roadmap](docs/roadmap.md) for the slice history.
 
 | Open | View |
@@ -17,6 +17,7 @@ See the [roadmap](docs/roadmap.md) for the slice history.
 | `COMP` or `COMP AAPL MSFT 3M` | [Two listings](#comparison-and-csv) with indexed closes and side-by-side metrics |
 | `FILE` or `FILE MSFT` | [Recent SEC filings](#sec-filings) by form, with a text reader and EDGAR originals |
 | `CAL` | Earnings and economic calendar for the next 14 Berlin dates |
+| `ALERT` | [Private local alerts](#local-alerts) for prices, day changes, RSI, filings and earnings |
 | `HELP` | Function directory and keyboard shortcuts |
 
 ## Quickstart
@@ -45,9 +46,9 @@ Compose passes the secret to the API and the web proxy. The proxy adds
 
 The services run in the background. Use `docker compose ps` to check
 their health, `docker compose logs` for startup errors and `docker compose down`
-to stop and remove the containers. The `market-data` volume keeps the cache
-and downloaded model. Run `docker compose up --build --wait` to start again
-or apply changes to `.env`.
+to stop and remove the containers. The `market-data` volume keeps the cache,
+downloaded model and any local alert rules and history. Run
+`docker compose up --build --wait` to start again or apply changes to `.env`.
 
 ## Optional data sources
 
@@ -97,8 +98,8 @@ The homelab API deployment behind Cloudflare Tunnel is documented in
 and Enter. A function takes precedence over a ticker: `DASH` opens the
 dashboard, `$DASH` opens the listing and `NEWS DASH` opens its headlines.
 Outside a text field, press `?` for shortcuts or `g` followed by `d`, `w`,
-`p`, `s`, `v`, `f`, `m`, `c`, `n` or `h` for dashboard, watchlist, portfolio,
-screener, comparison, filings, macro, calendar, headlines or help.
+`p`, `s`, `v`, `f`, `m`, `c`, `n`, `a` or `h` for dashboard, watchlist, portfolio,
+screener, comparison, filings, macro, calendar, headlines, alerts or help.
 Escape dismisses the current overlay, exits a field or returns to the dashboard.
 
 The **session strip** shows regular Monday–Friday hours (Tokyo
@@ -178,6 +179,51 @@ to EDGAR. Hover, focus or tap a ratio to see its formula and any missing
 inputs. Ratios stay on the latest completed fiscal year. [Coverage and
 calculation rules](docs/data-sources.md#3-sec-edgar--fundamentals-filings-insider-data)
 explain the year-end share count, five-year growth and split handling.
+
+## Local alerts
+
+**Off by default.** Enable alerts only on a private installation. Everyone
+who can reach that frontend can read, create, pause and delete the same
+rules. The API key identifies the web service. There are no individual
+accounts. Set `ALERTS_WEB=private` in `.env` and run
+`docker compose up --build --wait`. Standalone installations need that
+setting on both services. `PORTFOLIO_WEB` is independent.
+
+Enter `ALERT` or press `g a` (`$ALERT` opens the ticker). Enter a ticker,
+choose a rule and select **Add alert**. For example, choose an earnings
+window of 7 days to include today and the next seven Berlin dates.
+Up to ten rules fit, including paused rules. **Pause** stops checks;
+**Resume** schedules a new check. Confirming **Delete** also removes
+that rule’s history.
+
+| Rule | When an entry appears in the history |
+| --- | --- |
+| Price | At or above / at or below your threshold in the listing’s quoted unit. |
+| Day change | Signed percent from the previous close, at most once per UTC quote date. Use a negative threshold for a drop. |
+| RSI 14 | At or above / at or below your value from 0 to 100, using the screener’s daily series. |
+| New filing | A new EDGAR accession after the first complete check or the first after resume. Select one supported form or all five. Requires `SEC_USER_AGENT`. |
+| Earnings | Once per upcoming date, through the next 1–30 days. An estimate may move. |
+
+Price and RSI can match on the first check. Another match requires a
+valid reading on the other side of the threshold in between. A missing
+or stale input shows **Cannot check** and leaves earlier matches intact.
+Price, day change and RSI require a reading dated today in UTC, so closed
+markets can be unavailable. See [source timing and limits](docs/data-sources.md#local-alerts).
+
+The running API checks new or resumed rules promptly, then every five
+minutes, even with no browser open. This leaves room in the shared
+provider budgets. **Data is delayed**: the interval does not shorten
+cache lifetimes, and events between checks can be missed. The history
+shows the newest 50 entries with the trigger time, rule, value, source,
+observation or retrieval time and delay. Rules and history live in
+`DATA_DIR/alerts.sqlite`, separate from `market.sqlite`. Keep that file
+and its volume private. Disabling alerts stops checks and preserves the file.
+
+An open tab checks for new entries every minute and shows a notice.
+**Enable browser notifications** also allows a generic local message on
+supported browsers after permission. Keep a tab open; background tabs
+can be throttled. No email, push service or external notification account
+is involved. Only normal provider lookups leave the installation.
 
 ## SEC filings
 
@@ -305,7 +351,7 @@ uv run --env-file .env --project api --locked --extra sentiment uvicorn meridian
 ```sh
 # Web: export only the proxy settings from root .env
 . ./.env
-export API_SHARED_SECRET API_URL PORTFOLIO_WEB
+export API_SHARED_SECRET API_URL PORTFOLIO_WEB ALERTS_WEB
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev
 ```
@@ -358,6 +404,8 @@ LIVE_MARKET=1 pnpm --dir web test tests/market.spec.ts --project=desktop --grep 
 LIVE_EDGAR=1 pnpm --dir web test tests/fundamentals.spec.ts --project=desktop --grep 'live '
 uv run --project api --locked python scripts/smoke.py --live-filings
 LIVE_FILINGS=1 pnpm --dir web test tests/filings.spec.ts --project=desktop --grep 'live '
+# Isolated empty test installation only, ALERTS_WEB=private on both services:
+LIVE_ALERTS=1 pnpm --dir web test tests/alerts.spec.ts --project=desktop --grep 'live '
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-screener
 LIVE_SCREENER=1 pnpm --dir web test tests/screener.spec.ts --project=desktop --grep 'live '
 uv run --env-file .env --project api --locked python scripts/smoke.py --live-compare
@@ -383,7 +431,11 @@ Apple’s CIK and checks direct and proxied Company Facts. `LIVE_EDGAR`
 exercises the histories and formulas for the three example issuers and
 the coverage state for `SAP.DE`. The separate `--live-filings` probe checks
 the five filtered AAPL lists and their newest documents through the proxy.
-`LIVE_FILINGS` exercises the same forms in the browser. `--live` includes the screener and macro
+`LIVE_FILINGS` exercises the same forms in the browser. `LIVE_ALERTS`
+requires an empty, disposable `DATA_DIR`. It adds a BTC-USD rule, checks
+the notice in `HELP`, verifies the Yahoo reading after reload and deletes
+the test rule and its event. A failed run can leave the rule active.
+`--live` includes the screener and macro
 probes. `--live-screener` reports coverage per metric without printing
 prices. `LIVE_SCREENER` checks the same universe and applies a P/E filter.
 `--live-calendar` (included in `--live`) counts schedules, upcoming earnings

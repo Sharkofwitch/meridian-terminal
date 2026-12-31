@@ -293,6 +293,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Local Alerts */
+        get: operations["local_alerts_alerts_get"];
+        put?: never;
+        /** Manage Alerts */
+        post: operations["manage_alerts_alerts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/macro/dashboard": {
         parameters: {
             query?: never;
@@ -384,6 +402,61 @@ export interface components {
     schemas: {
         /** @enum {string} */
         Adjustment: "Split and dividend adjusted" | "Intraday" | "Adjustment unverified";
+        /** AlertEvent */
+        AlertEvent: {
+            /** Id */
+            id: number;
+            /** Rule */
+            rule: components["schemas"]["ThresholdRule"] | components["schemas"]["EarningsRule"] | components["schemas"]["FilingRule"];
+            /**
+             * Triggeredat
+             * Format: date-time
+             */
+            triggeredAt: string;
+            reading: components["schemas"]["AlertReading"];
+        };
+        /** AlertReading */
+        AlertReading: {
+            /** Source */
+            source: string;
+            asOf: components["schemas"]["Timestamp"];
+            /** Delay */
+            delay: string;
+            /** Value */
+            value: number | string;
+            /** Unit */
+            unit: string;
+        };
+        /** AlertRow */
+        AlertRow: {
+            /** Id */
+            id: number;
+            /** Rule */
+            rule: components["schemas"]["ThresholdRule"] | components["schemas"]["EarningsRule"] | components["schemas"]["FilingRule"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "watching" | "met" | "unavailable" | "paused";
+            /** Checkedat */
+            checkedAt: string | null;
+            reading: components["schemas"]["AlertReading"] | null;
+            /** Issue */
+            issue: string | null;
+        };
+        /** AlertSnapshot */
+        AlertSnapshot: {
+            /** Rules */
+            rules: components["schemas"]["AlertRow"][];
+            /** History */
+            history: components["schemas"]["AlertEvent"][];
+            /** Limit */
+            limit: number;
+            /** Historylimit */
+            historyLimit: number;
+            /** Intervalminutes */
+            intervalMinutes: number;
+        };
         /** Bar */
         Bar: {
             /** Symbol */
@@ -456,6 +529,16 @@ export interface components {
                 components["schemas"]["ComparisonRow"]
             ];
         };
+        /** CreateAlert */
+        CreateAlert: {
+            /**
+             * Action
+             * @constant
+             */
+            action: "create";
+            /** Rule */
+            rule: components["schemas"]["ThresholdRule"] | components["schemas"]["EarningsRule"] | components["schemas"]["FilingRule"];
+        };
         /** Earnings */
         Earnings: {
             /** Symbol */
@@ -480,6 +563,27 @@ export interface components {
             session: ("BMO" | "AMC") | null;
             /** Estimated */
             estimated: boolean | null;
+        };
+        /** EarningsRule */
+        EarningsRule: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "earnings";
+            /** Days */
+            days: number;
+        };
+        /** Envelope[AlertSnapshot] */
+        Envelope_AlertSnapshot_: {
+            data: components["schemas"]["AlertSnapshot"];
+            asOf: components["schemas"]["Timestamp"];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
         };
         /** Envelope[Health] */
         Envelope_Health_: {
@@ -619,6 +723,18 @@ export interface components {
             limit: number;
             /** Omitted */
             omitted: number;
+        };
+        /** FilingRule */
+        FilingRule: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "filing";
+            /** Form */
+            form?: ("10-K" | "10-Q" | "8-K" | "DEF 14A" | "4") | null;
         };
         /** FilingTable */
         FilingTable: {
@@ -805,6 +921,16 @@ export interface components {
         };
         /** @enum {string} */
         MacroUnit: "%" | "pp" | "k jobs" | "bn USD" | "pts" | "USD";
+        /** ManageAlert */
+        ManageAlert: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "pause" | "resume" | "delete";
+            /** Id */
+            id: number;
+        };
         /** MarketResponse[CalendarSnapshot] */
         MarketResponse_CalendarSnapshot_: {
             data: components["schemas"]["CalendarSnapshot"];
@@ -1475,6 +1601,23 @@ export interface components {
             investingCashFlow?: number | null;
             /** Financingcashflow */
             financingCashFlow?: number | null;
+        };
+        /** ThresholdRule */
+        ThresholdRule: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "change" | "price" | "rsi";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "atLeast" | "atMost";
+            /** Threshold */
+            threshold: number;
         };
         Timestamp: string;
         /** @enum {string} */
@@ -2701,6 +2844,185 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    local_alerts_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AlertSnapshot_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    manage_alerts_alerts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAlert"] | components["schemas"]["ManageAlert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AlertSnapshot_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
